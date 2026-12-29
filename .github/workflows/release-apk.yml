@@ -1,0 +1,158 @@
+name: Infinity Sky Release APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish a GitHub Release with the APKs attached'
+        type: boolean
+        default: false
+      tag_name:
+        description: 'Release tag (used when Publish release is enabled; defaults to v<versionName>)'
+        type: string
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-release-apks:
+    runs-on: ubuntu-latest
+    env:
+      INFINITYSKY_KEYSTORE_PASSWORD: ${{ secrets.INFINITYSKY_KEYSTORE_PASSWORD }}
+      INFINITYSKY_KEY_ALIAS: ${{ secrets.INFINITYSKY_KEY_ALIAS }}
+      INFINITYSKY_KEY_PASSWORD: ${{ secrets.INFINITYSKY_KEY_PASSWORD }}
+      HAS_RELEASE_KEYSTORE: ${{ secrets.INFINITYSKY_KEYSTORE_BASE64 != '' && secrets.INFINITYSKY_KEYSTORE_PASSWORD != '' && secrets.INFINITYSKY_KEY_ALIAS != '' && secrets.INFINITYSKY_KEY_PASSWORD != '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read installed version name
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)"/\1/p' app/build.gradle.kts | head -n 1)
+          if [ -z "$VERSION" ]; then
+            echo "Could not read versionName from app/build.gradle.kts" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved versionName: $VERSION"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+
+      - name: Set up Gradle 8.10.2 (no gradlew required)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Decode release keystore (when secrets are configured)
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
+        env:
+          INFINITYSKY_KEYSTORE_BASE64: ${{ secrets.INFINITYSKY_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          KEYSTORE_FILE="$RUNNER_TEMP/infinitysky-release.keystore"
+          echo "$INFINITYSKY_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          echo "INFINITYSKY_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "Using release signing keystore from repository secrets."
+
+      - name: Build release signing config status
+        shell: bash
+        run: |
+          if [ -n "${INFINITYSKY_KEYSTORE_PATH:-}" ]; then
+            echo "Signing: release keystore from secrets (v1/v2/v3/v4)."
+          else
+            echo "Signing: debug fallback (no INFINITYSKY_KEYSTORE_* secrets configured)."
+          fi
+
+      - name: Build Sideload & Voice Lite release APKs
+        run: gradle assembleSideloadRelease assembleVoiceLiteRelease --stacktrace --no-daemon
+
+      - name: Collect and rename release APKs
+        id: apks
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/infinitysky-release-apks"
+          mkdir -p "$OUT"
+          VERSION="${{ steps.version.outputs.version }}"
+
+          copy_apk() {
+            local flavor="$1" dest="$2"
+            local src
+            src=$(find app/build/outputs/apk/"$flavor"/release -maxdepth 1 -name '*.apk' -type f | head -n 1)
+            if [ -z "$src" ]; then
+              echo "No release APK found for flavor $flavor" >&2
+              exit 1
+            fi
+            cp "$src" "$OUT/$dest"
+            echo "$OUT/$dest" >> "$GITHUB_OUTPUT"
+            echo "Prepared $dest ($(stat -c%s "$OUT/$dest") bytes)"
+          }
+
+          copy_apk sideload "Infinity-Sky-v${VERSION}.apk"
+          copy_apk voiceLite "Infinity-Sky-VoiceLite-v${VERSION}.apk"
+
+          echo "--- APK signature & alignment ---"
+          for apk in "$OUT"/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk" > /dev/null
+            echo "16 KB aligned: $(basename "$apk")"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk" | head -n 12
+          done
+
+      - name: Upload release APKs as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: infinitysky-release-apks
+          path: ${{ runner.temp }}/infinitysky-release-apks/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Generate release notes
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+        shell: bash
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          NOTES="$RUNNER_TEMP/infinitysky-release-notes.md"
+          {
+            echo "## Infinity Sky v${VERSION}"
+            echo
+            echo "Official Android release APKs. Choose the build that matches your needs:"
+            echo
+            echo "- **Infinity-Sky-v${VERSION}.apk** (\`sideload\`): full Infinity Sky with Screen Control / automation. On Android 13–16 you may need to allow restricted settings for Accessibility."
+            echo "- **Infinity-Sky-VoiceLite-v${VERSION}.apk** (\`voiceLite\`): voice and companion features without Accessibility, Notification Reader or SMS permissions (Play Protect friendly)."
+            echo
+            echo "Both builds include the About & Developer Information screen. Install over an existing Infinity Sky installation only if the signing certificate matches."
+          } > "$NOTES"
+          echo "RELEASE_NOTES_FILE=$NOTES" >> "$GITHUB_ENV"
+          cat "$NOTES"
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.tag_name != '' && inputs.tag_name || format('v{0}', steps.version.outputs.version)) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="$RUNNER_TEMP/infinitysky-release-apks"
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Infinity Sky ${RELEASE_TAG}" \
+            --notes-file "$RELEASE_NOTES_FILE" \
+            "$APK_DIR"/Infinity-Sky-v*.apk \
+            "$APK_DIR"/Infinity-Sky-VoiceLite-v*.apk
