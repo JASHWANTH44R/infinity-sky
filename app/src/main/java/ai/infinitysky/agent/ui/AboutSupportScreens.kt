@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -48,6 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -308,6 +310,15 @@ internal fun AboutFeedbackScreen(
         }
     }
 
+    fun validateMessage(): Boolean {
+        if (message.isBlank()) {
+            error = "Please describe your feedback first."
+            return false
+        }
+        error = null
+        return true
+    }
+
     AboutSubPage {
         AboutIntroCard(
             text = "Have feedback, found a bug or have an idea for a new feature? Write it below, then send it through GitHub Issues or your phone's share sheet. Nothing is sent automatically — you choose where it goes.",
@@ -327,22 +338,24 @@ internal fun AboutFeedbackScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 listOf("General", "Bug", "Feature").forEach { option ->
-                    val selected = selectedCategory == option
+                    val isSelected = selectedCategory == option
                     Surface(
                         onClick = { selectedCategory = option },
                         shape = CircleShape,
-                        color = if (selected) AboutColors.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.05f),
+                        color = if (isSelected) AboutColors.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.05f),
                         border = BorderStroke(
                             1.dp,
-                            if (selected) AboutColors.Accent.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.1f)
+                            if (isSelected) AboutColors.Accent.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.1f)
                         ),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { selected = isSelected }
                     ) {
                         Text(
                             text = option,
                             style = AboutLabelStyle.copy(
                                 fontSize = 12.sp,
-                                color = if (selected) AboutColors.TextPrimary else AboutColors.TextSecondary
+                                color = if (isSelected) AboutColors.TextPrimary else AboutColors.TextSecondary
                             ),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             maxLines = 1,
@@ -407,6 +420,9 @@ internal fun AboutFeedbackScreen(
                 Switch(
                     checked = includeDiagnostics,
                     onCheckedChange = { includeDiagnostics = it },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Attach app and device info"
+                    },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = AboutColors.PrimaryDeep,
@@ -440,10 +456,7 @@ internal fun AboutFeedbackScreen(
 
         Button(
             onClick = {
-                if (message.isBlank()) {
-                    error = "Please describe your feedback before sending."
-                } else {
-                    error = null
+                if (validateMessage()) {
                     val feedbackTitle = title.trim().ifBlank {
                         "${categoryTitle()} — Infinity Sky ${deviceInfo.versionName}"
                     }
@@ -481,9 +494,10 @@ internal fun AboutFeedbackScreen(
         ) {
             OutlinedButton(
                 onClick = {
-                    error = null
-                    val shared = AboutLinkOpener.shareText(context, shareText(), "Share feedback")
-                    if (!shared) notify("Couldn't open the share sheet — feedback copied to clipboard.")
+                    if (validateMessage()) {
+                        val shared = AboutLinkOpener.shareText(context, shareText(), "Share feedback")
+                        if (!shared) notify("Couldn't open the share sheet — feedback copied to clipboard.")
+                    }
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -501,9 +515,10 @@ internal fun AboutFeedbackScreen(
             }
             OutlinedButton(
                 onClick = {
-                    error = null
-                    AboutLinkOpener.copyToClipboard(context, "Infinity Sky feedback", shareText())
-                    notify("Feedback copied to clipboard.")
+                    if (validateMessage()) {
+                        AboutLinkOpener.copyToClipboard(context, "Infinity Sky feedback", shareText())
+                        notify("Feedback copied to clipboard.")
+                    }
                 },
                 modifier = Modifier
                     .weight(1f)

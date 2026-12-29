@@ -77,7 +77,7 @@ internal fun AboutVersionHistoryScreen(deviceInfo: AboutDeviceInfo) {
         }
 
         AboutVersions.entries.forEach { entry ->
-            val isCurrent = AboutUpdateChecker.compareVersions(entry.version, deviceInfo.versionName) == 0
+            val isCurrent = AboutVersions.matchesInstalled(entry.version, deviceInfo.versionName)
             AboutGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 accent = if (isCurrent) AboutColors.Primary else Color(0xFF6C6884),
@@ -392,11 +392,12 @@ private fun AboutUpdatesStatusCard(loading: Boolean, result: AboutUpdateResult?)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "Latest version found on GitHub",
-                    style = AboutBodyStyle.copy(fontSize = 12.sp, lineHeight = 16.sp, color = AboutColors.TextMuted)
+                    style = AboutBodyStyle.copy(fontSize = 12.sp, lineHeight = 16.sp, color = AboutColors.TextMuted),
+                    modifier = Modifier.weight(1f)
                 )
                 AboutPill(text = latest, icon = Icons.Rounded.Verified, accent = accent)
             }

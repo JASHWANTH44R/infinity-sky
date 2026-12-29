@@ -1,5 +1,6 @@
 package ai.infinitysky.agent
 
+import ai.infinitysky.agent.ui.AboutDestination
 import ai.infinitysky.agent.ui.AboutDeviceInfo
 import ai.infinitysky.agent.ui.AboutInfo
 import ai.infinitysky.agent.ui.AboutLegalTexts
@@ -12,6 +13,7 @@ import ai.infinitysky.agent.ui.PrefPage
 import ai.infinitysky.agent.ui.buildGitHubFeedbackUrl
 import ai.infinitysky.agent.ui.mainPages
 import ai.infinitysky.agent.ui.searchPages
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -212,5 +214,122 @@ class AboutInfinitySkyTest {
         )
         assertNull(noReleases.latestVersion)
         assertTrue(noReleases.message.contains("No published releases"))
+    }
+
+    @Test fun versionRangeAndCurrentEntryMatchInstalledBuilds() {
+        assertTrue(AboutVersions.matchesInstalled("4.6.0 – 4.6.2", "4.6.0"))
+        assertTrue(AboutVersions.matchesInstalled("4.6.0 – 4.6.2", "4.6.1"))
+        assertTrue(AboutVersions.matchesInstalled("4.6.0 – 4.6.2", "4.6.2"))
+        assertFalse(AboutVersions.matchesInstalled("4.6.0 – 4.6.2", "4.6.3"))
+        assertFalse(AboutVersions.matchesInstalled("4.6.0 – 4.6.2", "4.5.9"))
+        assertTrue(AboutVersions.matchesInstalled("4.6.3", "v4.6.3"))
+        assertFalse(AboutVersions.matchesInstalled("4.6.3", "4.6.4"))
+        assertEquals("4.6.3", AboutVersions.currentEntry()?.version)
+    }
+
+    @Test fun buildLabelIsHumanReadableForEveryFlavor() {
+        val base = AboutDeviceInfo(
+            versionName = "4.6.3",
+            versionCode = 70,
+            androidRelease = "16",
+            sdkInt = 36,
+            manufacturer = "Samsung",
+            model = "SM-S918B",
+            packageName = "ai.infinitysky.agent",
+            buildType = "release",
+            flavor = "playStore"
+        )
+        assertEquals("Release · Play Store", base.buildLabel)
+        assertEquals("Release · Voice Lite", base.copy(flavor = "voiceLite").buildLabel)
+        assertEquals("Debug · Sideload", base.copy(buildType = "debug", flavor = "sideload").buildLabel)
+        assertEquals("Release", base.copy(flavor = "").buildLabel)
+    }
+
+    @Test fun tagParsingPicksHighestSemanticVersionRegardlessOfOrder() {
+        assertEquals(
+            "v4.10.0",
+            AboutUpdateChecker.parseLatestTag("""[{"name":"v4.7.0"},{"name":"v4.10.0"},{"name":"v4.8.0"}]""")
+        )
+        assertEquals(
+            "v4.8.0",
+            AboutUpdateChecker.parseLatestTag("""[{"name":"nightly"},{"name":"v4.8.0"}]""")
+        )
+        assertEquals(
+            "v4.8.0",
+            AboutUpdateChecker.parseLatestTag("""[{"name":"v4.8.0"},{"name":"v4.8.0"}]""")
+        )
+    }
+
+    @Test fun destinationLookupAndShareText() {
+        AboutDestination.entries.forEach { assertEquals(it, AboutDestination.fromName(it.name)) }
+        assertEquals(AboutDestination.HOME, AboutDestination.fromName(null))
+        assertEquals(AboutDestination.HOME, AboutDestination.fromName("NOT_A_DESTINATION"))
+
+        val shareText = AboutInfo.shareText()
+        assertTrue(shareText.contains(AboutInfo.APP_NAME))
+        assertTrue(shareText.contains(AboutInfo.TAGLINE))
+        assertTrue(shareText.contains(AboutInfo.ABOUT_DESCRIPTION))
+        assertTrue(shareText.contains(AboutInfo.REPOSITORY_URL))
+    }
+
+    @Test fun checkForUpdatesCoversEveryOutcome() = runBlocking {
+        val installed = "4.6.3"
+        val releaseJson = """[
+            {"tag_name":"v4.7.0","draft":false,"prerelease":false,"html_url":"https://github.com/JASHWANTH44R/infinity-sky/releases/tag/v4.7.0"}
+        ]"""
+
+        val available = AboutUpdateChecker.checkForUpdates(installed) { url ->
+            if (url == AboutInfo.RELEASES_API_URL) releaseJson else "[]"
+        }
+        assertEquals(AboutUpdateStatus.UPDATE_AVAILABLE, available.status)
+        assertEquals("v4.7.0", available.latestVersion)
+        assertEquals("https://github.com/JASHWANTH44R/infinity-sky/releases/tag/v4.7.0", available.releaseUrl)
+        assertTrue(available.message.contains("v4.7.0"))
+        assertTrue(available.message.contains("Build ${BuildConfig.VERSION_CODE}"))
+
+        val tagAvailable = AboutUpdateChecker.checkForUpdates(installed) { url ->
+            when (url) {
+                AboutInfo.RELEASES_API_URL -> "[]"
+                AboutInfo.TAGS_API_URL -> """[{"name":"v4.6.3"},{"name":"v4.9.0"}]"""
+                else -> null
+            }
+        }
+        assertEquals(AboutUpdateStatus.UPDATE_AVAILABLE, tagAvailable.status)
+        assertEquals("v4.9.0", tagAvailable.latestVersion)
+        assertEquals(AboutInfo.RELEASES_PAGE_URL, tagAvailable.releaseUrl)
+
+        val upToDate = AboutUpdateChecker.checkForUpdates(installed) { url ->
+            when (url) {
+                AboutInfo.RELEASES_API_URL -> "[]"
+                AboutInfo.TAGS_API_URL -> """[{"name":"v4.6.2"},{"name":"v4.6.3"}]"""
+                else -> null
+            }
+        }
+        assertEquals(AboutUpdateStatus.UP_TO_DATE, upToDate.status)
+        assertEquals("v4.6.3", upToDate.latestVersion)
+        assertTrue(upToDate.message.contains("up to date", ignoreCase = true))
+
+        val noReleases = AboutUpdateChecker.checkForUpdates(installed) { "[]" }
+        assertEquals(AboutUpdateStatus.NO_RELEASES, noReleases.status)
+        assertNull(noReleases.latestVersion)
+        assertEquals(AboutInfo.REPOSITORY_URL, noReleases.releaseUrl)
+        assertTrue(noReleases.message.contains("No published releases"))
+
+        var calls = 0
+        val unreachable = AboutUpdateChecker.checkForUpdates(installed) {
+            calls += 1
+            null
+        }
+        assertEquals(AboutUpdateStatus.ERROR, unreachable.status)
+        assertEquals(1, calls)
+        assertNull(unreachable.releaseUrl)
+
+        val draftOnly = AboutUpdateChecker.checkForUpdates(installed) { url ->
+            when (url) {
+                AboutInfo.RELEASES_API_URL -> """[{"tag_name":"v9.0.0","draft":true,"prerelease":false}]"""
+                else -> null
+            }
+        }
+        assertEquals(AboutUpdateStatus.ERROR, draftOnly.status)
     }
 }

@@ -87,8 +87,18 @@ data class AboutDeviceInfo(
             else -> "$manufacturer $model"
         }
     val buildLabel: String
-        get() = buildType.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() } +
-            if (flavor.isNotBlank()) " · ${flavor.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }}" else ""
+        get() = listOf(buildType, flavor)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ") { token ->
+                when (token.lowercase(Locale.ROOT)) {
+                    "debug" -> "Debug"
+                    "release" -> "Release"
+                    "sideload" -> "Sideload"
+                    "playstore" -> "Play Store"
+                    "voicelite" -> "Voice Lite"
+                    else -> token.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+                }
+            }
 
     val fullVersionInfo: String
         get() = "${AboutInfo.APP_NAME} $versionName (Build $versionCode) • $platformLabel • $deviceLabel"
@@ -260,9 +270,23 @@ object AboutVersions {
         )
     )
 
+    /**
+     * Whether a version-history entry covers [installedVersion]. Entries are either a single
+     * version (e.g. "4.6.3") or an inclusive range written with an en dash ("4.6.0 – 4.6.2").
+     */
+    fun matchesInstalled(entryVersion: String, installedVersion: String): Boolean {
+        val bounds = entryVersion.split('–').map { it.trim() }.filter { it.isNotEmpty() }
+        return if (bounds.size == 2) {
+            AboutUpdateChecker.compareVersions(installedVersion, bounds[0]) >= 0 &&
+                AboutUpdateChecker.compareVersions(installedVersion, bounds[1]) <= 0
+        } else {
+            AboutUpdateChecker.compareVersions(entryVersion, installedVersion) == 0
+        }
+    }
+
     /** Entry that corresponds to the build that is actually installed, when listed. */
     fun currentEntry(): AboutVersionEntry? =
-        entries.firstOrNull { AboutUpdateChecker.compareVersions(it.version, BuildConfig.VERSION_NAME) == 0 }
+        entries.firstOrNull { matchesInstalled(it.version, BuildConfig.VERSION_NAME) }
 }
 
 data class AboutLegalSection(val heading: String, val body: String)
@@ -412,16 +436,21 @@ object AboutUpdateChecker {
     }.getOrNull()
 
     fun parseLatestTag(json: String): String? = runCatching {
-        Json.parseToJsonElement(json).jsonArray.firstNotNullOfOrNull { item ->
-            val name = item.jsonObject["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            name.takeIf { it.isNotBlank() }
+        val tags = Json.parseToJsonElement(json).jsonArray.mapNotNull { item ->
+            item.jsonObject["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        }
+        // GitHub's tags endpoint does not guarantee version ordering, so pick the highest
+        // semantic version. Ties keep the first tag returned by the API.
+        tags.reduceOrNull { best, candidate ->
+            if (compareVersions(candidate, best) > 0) candidate else best
         }
     }.getOrNull()
 
     suspend fun checkForUpdates(
-        installedVersion: String = BuildConfig.VERSION_NAME
+        installedVersion: String = BuildConfig.VERSION_NAME,
+        fetch: (String) -> String? = { fetchJson(it) }
     ): AboutUpdateResult = withContext(Dispatchers.IO) {
-        val releasesBody = fetchJson(AboutInfo.RELEASES_API_URL)
+        val releasesBody = fetch(AboutInfo.RELEASES_API_URL)
             ?: return@withContext AboutUpdateResult(
                 status = AboutUpdateStatus.ERROR,
                 latestVersion = null,
@@ -433,7 +462,7 @@ object AboutUpdateChecker {
         val latest: AboutRelease? = if (release != null) {
             release
         } else {
-            val tagsBody = fetchJson(AboutInfo.TAGS_API_URL)
+            val tagsBody = fetch(AboutInfo.TAGS_API_URL)
                 ?: return@withContext AboutUpdateResult(
                     status = AboutUpdateStatus.ERROR,
                     latestVersion = null,

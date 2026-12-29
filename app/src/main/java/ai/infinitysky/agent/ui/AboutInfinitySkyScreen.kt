@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -170,6 +171,7 @@ internal fun AboutInfinitySkyDialog(onDismiss: () -> Unit) {
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
+                    .imePadding()
             ) {
                 AboutTopBar(
                     title = if (destination == AboutDestination.HOME) {
@@ -532,55 +534,80 @@ private fun InfinitySkyLogo(size: Dp = 118.dp) {
     }
 }
 
+private data class AboutInfoCellSpec(
+    val icon: ImageVector,
+    val label: String,
+    val value: String,
+    val caption: String?,
+    val accent: Color
+)
+
 @Composable
 private fun AboutAppInfoCard(info: AboutDeviceInfo) {
+    val cells = listOf(
+        AboutInfoCellSpec(
+            icon = Icons.Rounded.NewReleases,
+            label = "Installed Version",
+            value = "Version ${info.versionName}",
+            caption = "Build ${info.versionCode}",
+            accent = AboutColors.Primary
+        ),
+        AboutInfoCellSpec(
+            icon = Icons.Rounded.Layers,
+            label = "Android Platform",
+            value = "Android ${info.androidRelease}",
+            caption = "API level ${info.sdkInt}",
+            accent = AboutColors.Sky
+        ),
+        AboutInfoCellSpec(
+            icon = Icons.Rounded.Devices,
+            label = "Device",
+            value = info.deviceLabel.ifBlank { "Unknown device" },
+            caption = info.manufacturer.takeIf { it.isNotBlank() },
+            accent = AboutColors.Accent
+        ),
+        AboutInfoCellSpec(
+            icon = Icons.Rounded.Verified,
+            label = "Build Type",
+            value = info.buildLabel,
+            caption = "Detected at runtime",
+            accent = AboutColors.Success
+        )
+    )
     AboutGlassCard(modifier = Modifier.fillMaxWidth()) {
         AboutCardHeader(
             icon = Icons.Rounded.Devices,
             title = "App Information",
             subtitle = "${info.packageName} · ${info.buildLabel}"
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AboutInfoCell(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.NewReleases,
-                label = "Installed Version",
-                value = "Version ${info.versionName}",
-                caption = "Build ${info.versionCode}",
-                accent = AboutColors.Primary
-            )
-            AboutInfoCell(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Layers,
-                label = "Android Platform",
-                value = "Android ${info.androidRelease}",
-                caption = "API level ${info.sdkInt}",
-                accent = AboutColors.Sky
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AboutInfoCell(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Devices,
-                label = "Device",
-                value = info.deviceLabel.ifBlank { "Unknown device" },
-                caption = info.manufacturer.takeIf { it.isNotBlank() },
-                accent = AboutColors.Accent
-            )
-            AboutInfoCell(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Verified,
-                label = "Build Type",
-                value = info.buildLabel,
-                caption = "Detected at runtime",
-                accent = AboutColors.Success
-            )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val twoColumns = maxWidth >= 270.dp
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (twoColumns) {
+                    cells.chunked(2).forEach { rowCells ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowCells.forEach { spec ->
+                                AboutInfoCell(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    spec = spec
+                                )
+                            }
+                            if (rowCells.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    cells.forEach { spec ->
+                        AboutInfoCell(modifier = Modifier.fillMaxWidth(), spec = spec)
+                    }
+                }
+            }
         }
     }
 }
@@ -588,11 +615,7 @@ private fun AboutAppInfoCard(info: AboutDeviceInfo) {
 @Composable
 private fun AboutInfoCell(
     modifier: Modifier = Modifier,
-    icon: ImageVector,
-    label: String,
-    value: String,
-    caption: String?,
-    accent: Color
+    spec: AboutInfoCellSpec
 ) {
     Surface(
         modifier = modifier,
@@ -608,23 +631,23 @@ private fun AboutInfoCell(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(icon, null, Modifier.size(14.dp), tint = accent)
+                Icon(spec.icon, null, Modifier.size(14.dp), tint = spec.accent)
                 Text(
-                    text = label,
+                    text = spec.label,
                     style = AboutBodyStyle.copy(fontSize = 10.5.sp, lineHeight = 13.sp, color = AboutColors.TextMuted),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
-                text = value,
+                text = spec.value,
                 style = AboutLabelStyle.copy(fontSize = 14.sp, lineHeight = 18.sp, color = AboutColors.TextPrimary),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (!caption.isNullOrBlank()) {
+            if (!spec.caption.isNullOrBlank()) {
                 Text(
-                    text = caption,
+                    text = spec.caption,
                     style = AboutBodyStyle.copy(fontSize = 11.sp, lineHeight = 14.sp, color = AboutColors.TextSecondary),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
