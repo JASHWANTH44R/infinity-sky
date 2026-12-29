@@ -30,7 +30,7 @@ class VoiceIsolationTest(unittest.TestCase):
         self.assertTrue(source["speak_reply"])
 
     def test_listener_mute_wins_over_explicit_request(self):
-        with patch.dict(j.os.environ, {"SKYDIVE_LISTENER_SPEAK": " off "}):
+        with patch.dict(j.os.environ, {"INFINITYSKY_LISTENER_SPEAK": " off "}):
             self.assertFalse(j._should_speak("voice", "", {"speak_reply": True}))
 
     def test_cloud_reply_preserves_text_without_speech(self):
@@ -45,7 +45,7 @@ class VoiceIsolationTest(unittest.TestCase):
                                                 timeout=10.0)
 
     def test_live_call_starting_mid_turn_mutes_final_rpc(self):
-        client = j.SkydiveKeepAliveClient(j.MCP_URL, "dummy")
+        client = j.InfinitySkyKeepAliveClient(j.MCP_URL, "dummy")
         client.rpc = Mock(return_value={"result": {}})
         client.phone_audio_active.set()
         client.call_tool("speak", {"text": "ordinary voice"})

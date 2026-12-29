@@ -12,11 +12,11 @@ class Shutdown(unittest.TestCase):
             stack.enter_context(patch("threading.Thread"))
             stack.enter_context(patch("time.sleep"))
             stack.enter_context(patch("builtins.print"))
-            for name in ["ensure_adb_forward","connect_with_retry","JarvisStore","WorkflowCache"]:
+            for name in ["ensure_adb_forward","connect_with_retry","InfinitySkyStore","WorkflowCache"]:
                 stack.enter_context(patch.object(listener, name))
             for name,value in [("resolve_port",8789),("resolve_token","test"),("AntiGemBrain",brain),("ThreadPoolExecutor",pool)]:
                 stack.enter_context(patch.object(listener,name,return_value=value))
-            stack.enter_context(patch.object(listener,"SkydiveKeepAliveClient",side_effect=[client,worker]))
+            stack.enter_context(patch.object(listener,"InfinitySkyKeepAliveClient",side_effect=[client,worker]))
             listener.main()
         worker._drop_conn.assert_called_once()
         brain.close.assert_called_once()
@@ -24,7 +24,7 @@ class Shutdown(unittest.TestCase):
         return client.call_tool.call_count
 
     def test_sleep(self):
-        self.assertEqual(self.simulate([{"ok":False,"jarvis_sleep":True}]),1)
+        self.assertEqual(self.simulate([{"ok":False,"infinitysky_sleep":True}]),1)
 
     def test_lost_link_stops_retries(self):
         self.assertEqual(self.simulate([ConnectionError() for _ in range(4)]),4)

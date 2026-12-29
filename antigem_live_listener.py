@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-AntiGem Jarvis CPU & Brain <-> Skydive Phone MCP (v6.0 — Multi-Brain & Full-Device Edition)
+AntiGem Infinity Sky CPU & Brain <-> Infinity Sky Phone MCP (v6.0 — Multi-Brain & Full-Device Edition)
 
 What's New in v6.0:
   - Portable CLI & Multi-Brain Engine:
@@ -9,13 +9,13 @@ What's New in v6.0:
       3. Optional local offline LLM fallback to Ollama (`OLLAMA_MODEL` at `http://127.0.0.1:11434`)
   - Safe Confirmation Bridge Fix:
       Forwards `call_contact`, `whatsapp_message`, `send_sms`, and `delete_file` with forced
-      `confirmed=False` so Skydive's native 1-tap Confirmation Bottom Sheet pops up cleanly on
+      `confirmed=False` so Infinity Sky's native 1-tap Confirmation Bottom Sheet pops up cleanly on
       the phone (fixes v5.0's `SENSITIVE_TOOLS` deadlock while preserving strict user approval).
-  - Instant <25ms Reflexes for Skydive v2.0:
+  - Instant <25ms Reflexes for Infinity Sky v2.0:
       Flashlight/Torch, Countdown Timers, Alarms, Offline Bilingual Screen OCR (`extract_screen_text`),
       Live Notification Reader (`get_notifications`), Multi-Step Macros (`run_macro`: Cinema Mode,
       Focus Mode, Night Wind-Down, Clean Desk), Multi-Touch Pinch Zoom, Lock Screen, and Resume.
-  - Optional Wireless ADB auto-connect (`--connect <ip:port>` or `SKYDIVE_ADB_TARGET`).
+  - Optional Wireless ADB auto-connect (`--connect <ip:port>` or `INFINITYSKY_ADB_TARGET`).
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ def _phone_has_audio(meta: dict, context: str = "") -> bool:
 
 def _should_speak(source: str, live_context: str = "", msg_meta: dict | None = None) -> bool:
     """Only final, ordinary voice replies may request narration from the phone."""
-    if source != "voice" or os.environ.get("SKYDIVE_LISTENER_SPEAK", "auto").strip().lower() in _FALSE_FLAGS:
+    if source != "voice" or os.environ.get("INFINITYSKY_LISTENER_SPEAK", "auto").strip().lower() in _FALSE_FLAGS:
         return False
     meta = msg_meta if isinstance(msg_meta, dict) else {}
     if str(meta.get("speak_reply", "")).strip().lower() in _FALSE_FLAGS:
@@ -84,7 +84,7 @@ def _voice_envelope(message: dict, poll: dict) -> dict:
 
 
 from pathlib import Path
-MISTAKE_RULES_PATH = Path(os.environ.get("JARVIS_MISTAKE_RULES_FILE", str(Path.home() / ".jarvis_mistake_rules.json")))
+MISTAKE_RULES_PATH = Path(os.environ.get("INFINITYSKY_MISTAKE_RULES_FILE", str(Path.home() / ".infinitysky_mistake_rules.json")))
 _LAST_EXECUTED_UI_ACTION: dict = {}
 
 _CONTRAST_EN_RE = re.compile(
@@ -181,13 +181,13 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-MEMORY_FILE = SCRIPT_DIR / "jarvis_memory.md"
-MISSION_FILE = SCRIPT_DIR / "jarvis_mission.json"
-WORKFLOW_CACHE_FILE = SCRIPT_DIR / "jarvis_workflows.json"
+MEMORY_FILE = SCRIPT_DIR / "infinitysky_memory.md"
+MISSION_FILE = SCRIPT_DIR / "infinitysky_mission.json"
+WORKFLOW_CACHE_FILE = SCRIPT_DIR / "infinitysky_workflows.json"
 
-MCP_URL = os.environ.get("SKYDIVE_MCP_URL", "http://127.0.0.1:8789/mcp")
-WAIT_TIMEOUT_MS = int(os.environ.get("SKYDIVE_WAIT_MS", "15000"))
-ADB_TARGET = os.environ.get("SKYDIVE_ADB_TARGET", "").strip()
+MCP_URL = os.environ.get("INFINITYSKY_MCP_URL", "http://127.0.0.1:8789/mcp")
+WAIT_TIMEOUT_MS = int(os.environ.get("INFINITYSKY_WAIT_MS", "15000"))
+ADB_TARGET = os.environ.get("INFINITYSKY_ADB_TARGET", "").strip()
 
 
 def _discover_agy_bin() -> str:
@@ -274,9 +274,9 @@ def _unsafe_nested_action(value) -> bool:
 # Strictly scoped agent-stop phrases (never hijacks "stop music", "Chrome band karo", etc.)
 EMERGENCY_STOP_PHRASES = {
     "stop", "pause", "cancel", "halt",
-    "stop skydive", "stop jarvis", "pause skydive", "pause jarvis",
+    "stop infinitysky", "stop infinity sky", "pause infinitysky", "pause infinity sky",
     "रुको", "रुक जाओ", "बंद करो", "रोको",
-    "ruko", "ruk jao", "skydive band karo", "jarvis band karo",
+    "ruko", "ruk jao", "infinitysky band karo", "infinity sky band karo",
 }
 
 RESUME_PHRASES = {
@@ -286,23 +286,23 @@ RESUME_PHRASES = {
 
 
 def resolve_token() -> str:
-    env_tok = os.environ.get("SKYDIVE_MCP_TOKEN", "").strip()
+    env_tok = os.environ.get("INFINITYSKY_MCP_TOKEN", "").strip()
     if env_tok:
         return env_tok
-    tok_file = Path(os.environ.get("SKYDIVE_TOKEN_FILE", str(Path.home() / ".skydive_token")))
+    tok_file = Path(os.environ.get("INFINITYSKY_TOKEN_FILE", str(Path.home() / ".infinitysky_token")))
     if tok_file.is_file():
         ftok = tok_file.read_text(encoding="utf-8", errors="ignore").strip()
         if ftok:
             return ftok
     files = subprocess.check_output(
-        ["adb", "shell", "run-as", "ai.skydive.agent", "ls", "shared_prefs"],
+        ["adb", "shell", "run-as", "ai.infinitysky.agent", "ls", "shared_prefs"],
         text=True,
         stderr=subprocess.DEVNULL,
         timeout=6,
     ).split()
     for fn in files:
         content = subprocess.check_output(
-            ["adb", "shell", "run-as", "ai.skydive.agent", "cat", f"shared_prefs/{fn}"],
+            ["adb", "shell", "run-as", "ai.infinitysky.agent", "cat", f"shared_prefs/{fn}"],
             text=True,
             stderr=subprocess.DEVNULL,
             timeout=6,
@@ -310,7 +310,7 @@ def resolve_token() -> str:
         m = re.search(r"(sk_[0-9a-f]{40,})", content)
         if m:
             return m.group(1)
-    raise RuntimeError("Could not find Skydive Bearer token (set SKYDIVE_MCP_TOKEN or ~/.skydive_token for release builds).")
+    raise RuntimeError("Could not find Infinity Sky Bearer token (set INFINITYSKY_MCP_TOKEN or ~/.infinitysky_token for release builds).")
 
 
 def _atomic_write_text(path: Path, content: str) -> None:
@@ -347,7 +347,7 @@ def strip_markdown_for_speech(text: str) -> str:
     return s
 
 
-class JarvisStore:
+class InfinitySkyStore:
     """Persistent Mission Ledger & Memory Note."""
 
     def __init__(self, memory_path: Path, mission_path: Path):
@@ -474,7 +474,7 @@ class WorkflowCache:
                 pass
 
 
-class SkydiveKeepAliveClient:
+class InfinitySkyKeepAliveClient:
     """Persistent HTTP/1.1 Keep-Alive MCP client with auto-reconnect & session tracking."""
 
     def __init__(self, url: str, token: str):
@@ -535,7 +535,7 @@ class SkydiveKeepAliveClient:
             {
                 "protocolVersion": "2025-06-18",
                 "capabilities": {},
-                "clientInfo": {"name": "antigem-jarvis-cpu", "version": "7.0.0"},
+                "clientInfo": {"name": "antigem-infinitysky-cpu", "version": "7.0.0"},
             },
             timeout=10.0,
         )
@@ -707,7 +707,7 @@ class SkydiveKeepAliveClient:
 class AntiGemBrain:
     """Multi-backend AI Brain: warm `agy` stream-json -> `agy --print` -> Gemini REST -> Ollama."""
 
-    SYSTEM_PROMPT = """You are AntiGem Deepx — a world-class creative director, principal strategist, and sharp-witted personal operator controlling the user's Android phone via Deepx MCP.
+    SYSTEM_PROMPT = """You are AntiGem Infinity Sky — a world-class creative director, principal strategist, and sharp-witted personal operator controlling the user's Android phone via Infinity Sky MCP.
 Think deeply before acting: plan clean multi-step workflows, verify every tool result, anticipate edge cases, and reply with unmistakable originality, polish, and warmth.
 
 OUTPUT FORMAT — STRICT JSON ONLY (no markdown code fences, no extra prose outside JSON):
@@ -748,7 +748,7 @@ AVAILABLE TOOLS:
 RULES:
 1. For ANY YouTube video, creator, channel, or "open YouTube and play <X>" request, ALWAYS call youtube_search {query, auto_play:true}.
 2. When the user wants to read non-selectable text from images, Reels, PDFs, or games on screen, call extract_screen_text.
-3. For calls, WhatsApp messages, SMS, or deleting files, call call_contact / whatsapp_message / send_sms / delete_file — Skydive automatically opens a 1-tap confirmation card on screen so the user stays in control."""
+3. For calls, WhatsApp messages, SMS, or deleting files, call call_contact / whatsapp_message / send_sms / delete_file — Infinity Sky automatically opens a 1-tap confirmation card on screen so the user stays in control."""
 
     def __init__(self):
         self._proc: subprocess.Popen[str] | None = None
@@ -889,7 +889,7 @@ RULES:
         finally:
             self._kill_proc_locked()
         raw = (stdout or "").strip()
-        parsed = _parse_jarvis_json(raw)
+        parsed = _parse_infinitysky_json(raw)
         print(f"[Brain] Fallback --print reply in {time.time()-t0:.2f}s", flush=True)
         return parsed
 
@@ -909,7 +909,7 @@ RULES:
             data = json.loads(resp.read().decode("utf-8"))
         parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])
         raw = str(parts[0].get("text", "")).strip()
-        return _parse_jarvis_json(raw)
+        return _parse_infinitysky_json(raw)
 
     def _ollama_fallback(self, full_prompt: str) -> dict[str, Any]:
         payload = {"model": OLLAMA_MODEL, "prompt": full_prompt, "stream": False, "format": "json"}
@@ -921,7 +921,7 @@ RULES:
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        return _parse_jarvis_json(str(data.get("response", "")).strip())
+        return _parse_infinitysky_json(str(data.get("response", "")).strip())
 
     def step(self, message_body: str, recall_mode: bool = False) -> dict[str, Any]:
         with self._lock:
@@ -935,7 +935,7 @@ RULES:
                 try:
                     self._ensure_alive_locked()
                     assert self._proc is not None and self._proc.stdin and self._proc.stdout
-                    payload_text = full_prompt if not self._primed else f"{message_body}\n(Strict Jarvis JSON only.)"
+                    payload_text = full_prompt if not self._primed else f"{message_body}\n(Strict Infinity Sky JSON only.)"
                     t0 = time.time()
                     self._proc.stdin.write(json.dumps({
                         "event": "user",
@@ -961,7 +961,7 @@ RULES:
                             break
 
                     self._primed = True
-                    parsed = _parse_jarvis_json(raw)
+                    parsed = _parse_infinitysky_json(raw)
                     print(f"[Brain] Step decided in {time.time()-t0:.2f}s -> done={parsed['done']} actions={len(parsed['actions'])}", flush=True)
                     return parsed
                 except Exception as e1:
@@ -995,7 +995,7 @@ RULES:
             }
 
 
-def _parse_jarvis_json(raw: str) -> dict[str, Any]:
+def _parse_infinitysky_json(raw: str) -> dict[str, Any]:
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I | re.S).strip()
     match = re.search(r"\{.*\}", cleaned, flags=re.S)
     if match:
@@ -1027,14 +1027,14 @@ def _compact_result(obj: Any) -> str:
     return s[:900] + ("…" if len(s) > 900 else "")
 
 
-def send_reply(client: SkydiveKeepAliveClient, text: str, speak: bool) -> None:
+def send_reply(client: InfinitySkyKeepAliveClient, text: str, speak: bool) -> None:
     clean = strip_markdown_for_speech(text)
     if not clean:
         return
     client.call_tool("send_reply", {"text": clean, "speak": speak}, timeout=10.0)
 
 
-def try_instant_phone_reflex(client: SkydiveKeepAliveClient, raw: str) -> str | None:
+def try_instant_phone_reflex(client: InfinitySkyKeepAliveClient, raw: str) -> str | None:
     """<25ms deterministic tool execution for unambiguous phone commands."""
     lower = re.sub(r"[.?!।]+$", "", raw.strip().lower()).strip()
 
@@ -1153,7 +1153,7 @@ def try_instant_phone_reflex(client: SkydiveKeepAliveClient, raw: str) -> str | 
     m_close = re.match(r"^(?:close|quit)\s+(?:the\s+)?([a-z0-9\u0900-\u097f._ -]{1,28}?)(?:\s+window|\s+app)?$", lower) or re.match(r"^([a-z0-9\u0900-\u097f._ -]{1,24}?)\s+(?:ko\s+)?(?:band|close)\s+(?:kar\s*do|kar\s*de|karo)$", lower)
     if m_close:
         tgt = m_close.group(1).strip()
-        if len(tgt.split()) <= 3 and tgt not in {"skydive", "jarvis", "torch", "flashlight", "auto skip", "music", "song", "account", "eyes", "door"}:
+        if len(tgt.split()) <= 3 and tgt not in {"infinitysky", "infinity sky", "torch", "flashlight", "auto skip", "music", "song", "account", "eyes", "door"}:
             args = {"action": "close_window"} if tgt in {"this", "app", "this app", "current", "current app", "window"} else {"action": "close_window", "app": tgt}
             res = client.call_tool("window_control", args)
             return res.get("detail") if res.get("ok") else res.get("error", "Couldn't close that window.")
@@ -1311,7 +1311,7 @@ def public_search(query: str) -> dict:
             "https://en.wikipedia.org/w/api.php?action=opensearch&limit=2&format=json&search=" + encoded]
     def fetch(url):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "DeepDiveJarvis/1.0 (public topic search)"})
+            req = urllib.request.Request(url, headers={"User-Agent": "InfinitySky/1.0 (public topic search)"})
             with urllib.request.urlopen(req, timeout=5) as response:
                 data = response.read(1000000)
             if "wikipedia.org" in url:
@@ -1326,7 +1326,7 @@ def public_search(query: str) -> dict:
     return {"ok": bool(results), "results": results, "scope": "Headlines and reference titles only, no article verification."}
 
 
-def execute_tool(client: SkydiveKeepAliveClient, store: JarvisStore, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
+def execute_tool(client: InfinitySkyKeepAliveClient, store: InfinitySkyStore, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     # A model-selected tool must not start a second narrator. handle_message owns
     # the single final reply, including ordinary voice, chat, and error paths.
     if tool_name in {"speak", "send_reply"}:
@@ -1445,7 +1445,7 @@ def build_transparent_flow_prompt(
 
 
 def parse_visual_media_task(text: str) -> dict | None:
-    """Parse a [VISUAL_MEDIA_TASK] JSON payload emitted by DeepDive Android for Google Flow via AntiGem MCP."""
+    """Parse a [VISUAL_MEDIA_TASK] JSON payload emitted by Infinity Sky Android for Google Flow via AntiGem MCP."""
     marker = "[VISUAL_MEDIA_TASK]"
     s = (text or "").strip()
     if not s.startswith(marker):
@@ -1482,16 +1482,16 @@ def parse_visual_media_task(text: str) -> dict | None:
 
 
 def handle_message(
-    client: SkydiveKeepAliveClient,
+    client: InfinitySkyKeepAliveClient,
     brain: AntiGemBrain,
-    store: JarvisStore,
+    store: InfinitySkyStore,
     workflows: WorkflowCache,
     text: str,
     source: str,
     live_context: str = "",
     msg_meta: dict | None = None,
 ) -> None:
-    raw = re.sub(r"^(?:hey +)?(?:jarvis|जार्विस)[,!:।\s]+", "", text.strip(), flags=re.I)
+    raw = re.sub(r"^(?:hey +)?(?:infinity sky|इन्फिनिटी स्काई)[,!:।\s]+", "", text.strip(), flags=re.I)
     visual_task = parse_visual_media_task(text)
     if visual_task is not None:
         print(f"[VisualFlow] {visual_task['media_type']} transparent={visual_task['transparent']} topic={visual_task['topic']} badge={visual_task['card_badge']}", flush=True)
@@ -1626,20 +1626,20 @@ def handle_message(
 
 
 def resolve_port() -> int:
-    env_url = os.environ.get("SKYDIVE_MCP_URL", "").strip()
+    env_url = os.environ.get("INFINITYSKY_MCP_URL", "").strip()
     if env_url:
         parsed = urllib.parse.urlparse(env_url)
         if parsed.port:
             return parsed.port
     try:
         files = subprocess.check_output(
-            ["adb", "shell", "run-as", "ai.skydive.agent", "ls", "shared_prefs"],
+            ["adb", "shell", "run-as", "ai.infinitysky.agent", "ls", "shared_prefs"],
             text=True,
             stderr=subprocess.DEVNULL,
         ).split()
         for fn in files:
             content = subprocess.check_output(
-                ["adb", "shell", "run-as", "ai.skydive.agent", "cat", f"shared_prefs/{fn}"],
+                ["adb", "shell", "run-as", "ai.infinitysky.agent", "cat", f"shared_prefs/{fn}"],
                 text=True,
                 stderr=subprocess.DEVNULL,
             )
@@ -1679,7 +1679,7 @@ def ensure_adb_forward(wireless_target: str = "", port: int = 8789) -> bool:
 
 
 def connect_with_retry(
-    client: SkydiveKeepAliveClient,
+    client: InfinitySkyKeepAliveClient,
     wireless_target: str = "",
     stopping: threading.Event | None = None,
 ) -> bool:
@@ -1688,7 +1688,7 @@ def connect_with_retry(
             return False
         try:
             active_port = resolve_port()
-            if not os.environ.get("SKYDIVE_MCP_URL", "").strip() and active_port != client.port:
+            if not os.environ.get("INFINITYSKY_MCP_URL", "").strip() and active_port != client.port:
                 client.port = active_port
                 client.base_url = f"{client.scheme}://{client.host}:{client.port}{client.path}"
                 client._drop_conn()
@@ -1740,7 +1740,7 @@ def flow_illustration(topic: str) -> str:
         "current working directory. Do not substitute another generator or read unrelated files. "
         "Return only a concise two-sentence explanation in language " + language +
         " or return FAILED if Flow is unavailable. Topic: " + json.dumps(subject, ensure_ascii=False))
-    with tempfile.TemporaryDirectory(prefix="deepx-visual-") as folder:
+    with tempfile.TemporaryDirectory(prefix="infinitysky-visual-") as folder:
         result = subprocess.run([AGY_BIN, "--mode", "accept-edits", "--disable-slash-commands",
                                  "--print-timeout", "140s", "--output-format", "text", "--print", prompt],
                                 cwd=folder, capture_output=True, text=True, timeout=145)
@@ -1764,7 +1764,7 @@ def flow_illustration(topic: str) -> str:
 
 
 def deliver_visual(url, token, msg):
-    client = SkydiveKeepAliveClient(url, token)
+    client = InfinitySkyKeepAliveClient(url, token)
     try:
         client.initialize()
         client.generation = msg.get("generation")
@@ -1772,7 +1772,7 @@ def deliver_visual(url, token, msg):
             if msg.get("source") == "flow_illustration":
                 answer = flow_illustration(msg["text"])
             elif msg.get("source") == "trend_search":
-                from jarvis_trends import search
+                from infinitysky_trends import search
                 answer = search(msg["text"])
             else:
                 answer = visual_example(msg["text"])
@@ -1784,13 +1784,13 @@ def deliver_visual(url, token, msg):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="AntiGem Jarvis Brain <-> Skydive v3.0 MCP Listener")
+    parser = argparse.ArgumentParser(description="AntiGem Infinity Sky Brain <-> Infinity Sky MCP Listener")
     parser.add_argument("--connect", default=ADB_TARGET, help="Optional Wireless ADB ip:port target")
-    parser.add_argument("--token", default="", help="Optional explicit Skydive Bearer token (sk_...)")
+    parser.add_argument("--token", default="", help="Optional explicit Infinity Sky Bearer token (sk_...)")
     args = parser.parse_args()
 
     if args.token:
-        os.environ["SKYDIVE_MCP_TOKEN"] = args.token.strip()
+        os.environ["INFINITYSKY_MCP_TOKEN"] = args.token.strip()
 
     port = resolve_port()
     ensure_adb_forward(args.connect, port)
@@ -1800,25 +1800,25 @@ def main() -> None:
             token = resolve_token()
             port = resolve_port()
         except Exception as e:
-            print(f"[AntiGem] Waiting for desktop pairing ({type(e).__name__}). DeepDive can run on the phone independently.", flush=True)
+            print(f"[AntiGem] Waiting for desktop pairing ({type(e).__name__}). Infinity Sky can run on the phone independently.", flush=True)
             ensure_adb_forward(args.connect, port)
             time.sleep(2.5)
-    url = os.environ.get("SKYDIVE_MCP_URL", "").strip() or f"http://127.0.0.1:{port}/mcp"
-    client = SkydiveKeepAliveClient(url, token)
-    store = JarvisStore(MEMORY_FILE, MISSION_FILE)
+    url = os.environ.get("INFINITYSKY_MCP_URL", "").strip() or f"http://127.0.0.1:{port}/mcp"
+    client = InfinitySkyKeepAliveClient(url, token)
+    store = InfinitySkyStore(MEMORY_FILE, MISSION_FILE)
     workflows = WorkflowCache(WORKFLOW_CACHE_FILE)
     brain = AntiGemBrain()
 
     connect_with_retry(client, args.connect)
     # Independent HTTP sessions keep the long poll live during inference and phone actions.
-    worker = SkydiveKeepAliveClient(url, token)
+    worker = InfinitySkyKeepAliveClient(url, token)
     jobs = queue.Queue(maxsize=32)
     visuals = ThreadPoolExecutor(max_workers=2, thread_name_prefix="visual")
     def warm():
         try:
             brain.start()
         except Exception:
-            print("[Jarvis] Model unavailable, local controls remain available.", flush=True)
+            print("[Infinity Sky] Model unavailable, local controls remain available.", flush=True)
     threading.Thread(target=warm, daemon=True).start()
     stopping = threading.Event()
     disconnected = threading.Event()
@@ -1860,7 +1860,7 @@ def main() -> None:
                     worker.call_tool("send_reply", {"progress_only": True, "text": "Processing", "speak": False})
                 handle_message(worker, brain, store, workflows, msg["text"], msg.get("source", "chat"), context, msg_meta=msg)
             except Exception as exc:
-                print("[Jarvis] Task interrupted:", type(exc).__name__, str(exc)[:120], flush=True)
+                print("[Infinity Sky] Task interrupted:", type(exc).__name__, str(exc)[:120], flush=True)
                 worker._drop_conn()
                 try:
                     send_reply(worker, "I couldn't verify the result. Check the phone before retrying.", False)
@@ -1877,8 +1877,8 @@ def main() -> None:
         try:
             res = client.call_tool("wait_for_user_message", {"timeout_ms": WAIT_TIMEOUT_MS},
                                    timeout=WAIT_TIMEOUT_MS / 1000 + 12)
-            if res.get("jarvis_sleep") is True:
-                print("[Jarvis] Session ended on phone.", flush=True)
+            if res.get("infinitysky_sleep") is True:
+                print("[Infinity Sky] Session ended on phone.", flush=True)
                 shutdown()
                 return
             if not res.get("ok"):
@@ -1903,7 +1903,7 @@ def main() -> None:
                             jobs.put(item, timeout=0.5)
                             break
                         except queue.Full:
-                            if client.call_tool("get_status", timeout=2.0).get("jarvis_sleep") is True:
+                            if client.call_tool("get_status", timeout=2.0).get("infinitysky_sleep") is True:
                                 shutdown()
                                 return
         except KeyboardInterrupt:
@@ -1914,7 +1914,7 @@ def main() -> None:
             disconnected = threading.Event()
             failures += 1
             if failures >= 4:
-                print("[Jarvis] Desktop link stopped. DeepDive can still run on the phone. Restart this optional listener to reconnect.", flush=True)
+                print("[Infinity Sky] Desktop link stopped. Infinity Sky can still run on the phone. Restart this optional listener to reconnect.", flush=True)
                 shutdown()
                 return
             print(f"[AntiGem] Reconnecting ({type(e).__name__})", flush=True)
@@ -1922,7 +1922,7 @@ def main() -> None:
             time.sleep(0.35 * failures)
             try:
                 active_port = resolve_port()
-                if not os.environ.get("SKYDIVE_MCP_URL", "").strip() and active_port != client.port:
+                if not os.environ.get("INFINITYSKY_MCP_URL", "").strip() and active_port != client.port:
                     client.port = active_port
                     client.base_url = f"{client.scheme}://{client.host}:{client.port}{client.path}"
                     client._drop_conn()

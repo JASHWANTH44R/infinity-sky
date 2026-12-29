@@ -23,6 +23,6 @@ class FlowTest(unittest.TestCase):
             self.assertEqual("",bridge.flow_illustration("en|topic"))
 
     def test_flow_failure_returns_correlated_empty_reply(self):
-        with patch.object(bridge,"SkydiveKeepAliveClient") as client, patch.object(bridge,"flow_illustration",side_effect=TimeoutError):
+        with patch.object(bridge,"InfinitySkyKeepAliveClient") as client, patch.object(bridge,"flow_illustration",side_effect=TimeoutError):
             bridge.deliver_visual("http://localhost", "test", {"id":"v1","source":"flow_illustration","text":"en|topic"})
             client.return_value.call_tool.assert_called_once_with("send_reply",{"visual_request_id":"v1","text":"","speak":False})

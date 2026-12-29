@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Optional one-time macOS autostart installer for the AntiGem <-> Skydive MCP listener.
+# Optional one-time macOS autostart installer for the AntiGem <-> Infinity Sky MCP listener.
 # Once installed, whenever you log in or open AntiGem + connect your phone/emulator,
-# Skydive connects 100% automatically with zero manual commands.
+# Infinity Sky connects 100% automatically with zero manual commands.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LISTENER="$(cd "$SCRIPT_DIR/.." && pwd)/antigem_live_listener.py"
-PLIST="$HOME/Library/LaunchAgents/ai.skydive.antigem-listener.plist"
+PLIST="$HOME/Library/LaunchAgents/ai.infinitysky.antigem-listener.plist"
 PYTHON_BIN="$(command -v python3)"
 
 if [[ ! -f "$LISTENER" ]]; then
@@ -22,7 +22,7 @@ cat > "$PLIST" <<EOF
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>ai.skydive.antigem-listener</string>
+  <string>ai.infinitysky.antigem-listener</string>
   <key>ProgramArguments</key>
   <array>
     <string>${PYTHON_BIN}</string>
@@ -48,5 +48,5 @@ EOF
 
 launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load "$PLIST"
-echo "Installed & started ai.skydive.antigem-listener!"
+echo "Installed & started ai.infinitysky.antigem-listener!"
 echo "Logs: /tmp/antigem_listener.log"

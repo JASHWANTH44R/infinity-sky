@@ -57,7 +57,7 @@
         </service>
 
         <service
-            android:name=".accessibility.SkydiveAccessibilityService"
+            android:name=".accessibility.InfinitySkyAccessibilityService"
             android:exported="false"
             android:label="@string/accessibility_service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -66,11 +66,11 @@
             </intent-filter>
             <meta-data
                 android:name="android.accessibilityservice"
-                android:resource="@xml/skydive_accessibility_config" />
+                android:resource="@xml/infinitysky_accessibility_config" />
         </service>
 
         <service
-            android:name=".service.SkydiveNotificationService"
+            android:name=".service.InfinitySkyNotificationService"
             android:exported="false"
             android:label="@string/notification_listener_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">

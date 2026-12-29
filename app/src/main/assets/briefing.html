@@ -1,8 +1,8 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://upload.wikimedia.org https://thumb.wikimedia.org https://covers.openlibrary.org https://i.redd.it https://preview.redd.it https://external-preview.redd.it data:; style-src 'unsafe-inline'; script-src 'nonce-jarvis'; font-src 'self' data:; frame-src 'self' about:; base-uri 'none'; object-src 'none'">
-<title>DeepDive</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://upload.wikimedia.org https://thumb.wikimedia.org https://covers.openlibrary.org https://i.redd.it https://preview.redd.it https://external-preview.redd.it data:; style-src 'unsafe-inline'; script-src 'nonce-infinitysky'; font-src 'self' data:; frame-src 'self' about:; base-uri 'none'; object-src 'none'">
+<title>Infinity Sky</title>
 <style>
 @font-face{font-family:Space;src:url('space.woff2');font-weight:400 700}
 @font-face{font-family:Manrope;src:url('manrope.woff2');font-weight:400 800}
@@ -126,8 +126,8 @@ body[data-scene="illustration"] footer{justify-content:space-between}
 .studyCard{padding:18px;border-radius:18px;background:var(--faint);margin:12px 0;line-height:1.55}
 </style></head><body><main>
 <header>
-<div id="move" aria-label="Jarvis"><svg viewBox="0 0 32 32"><path d="M3 14v5m5-10v14m5-20v26m6-22v18m5-14v10m5-7v4" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></div>
-<div class="identity">JARVIS<i></i><span id="step"></span></div>
+<div id="move" aria-label="Infinity Sky"><svg viewBox="0 0 32 32"><path d="M3 14v5m5-10v14m5-20v26m6-22v18m5-14v10m5-7v4" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></div>
+<div class="identity">INFINITY SKY<i></i><span id="step"></span></div>
 <button id="contrast" aria-label="Change contrast"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg></button>
 <button id="reduce" aria-label="Pause automatic chapters"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></svg></button>
 <button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
@@ -142,7 +142,7 @@ body[data-scene="illustration"] footer{justify-content:space-between}
 <button id="next" class="arrow"><span id="action"></span><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
 </footer>
 </main>
-<script nonce="jarvis">
+<script nonce="infinitysky">
 const $=id=>document.getElementById(id),scene=$('scene');
 function make(tag,parent,cls='',value=''){const e=document.createElement(tag);e.className=cls;e.textContent=value;if(parent)parent.appendChild(e);return e}
 function button(parent,label,act,cls=''){const b=make('button',parent,cls,label);b.onclick=act;return b}
@@ -165,7 +165,7 @@ let d={id:'',title:'',lines:[],sources:[],shape:'brief',tone:'neutral',language:
 window.stopBriefTimers=()=>{clearTimeout(timer);timer=0;if(pendingImage){pendingImage.onload=pendingImage.onerror=null;pendingImage=null}};
 function local(en,hi){return d.language==='hi'?hi:en}
 function heading(parent){
- const title=String(d.title||'DeepDive');
+ const title=String(d.title||'Infinity Sky');
  make('h1',parent,(title.length>13?'long ':'')+(/[\u0900-\u097f]/.test(title)?'local ':'')+'beam',title);
  if(d.subtitle&&d.depth!=='one')make('div',parent,'sub rise',String(d.subtitle))
 }
@@ -398,7 +398,7 @@ window.showBrief=(model,dark,still)=>{
  }
 }
 $('contrast').onclick=()=>{contrastSet=true;document.body.classList.toggle('dark')};
-$('close').onclick=()=>{window.stopBriefTimers();location.href='deepdive://close'};
+$('close').onclick=()=>{window.stopBriefTimers();location.href='infinitysky://close'};
 $('info').onclick=()=>{manualPause();info=!info;paint()};
 $('prev').onclick=()=>go(info?index:Math.max(0,index-1));
 $('next').onclick=()=>{if(info)go(index);else if(index===frames.length-1)$('close').click();else go(index+1)};

@@ -22,7 +22,7 @@ captures/
 # Python / runtime state
 __pycache__/
 *.pyc
-jarvis_memory.md
-jarvis_mission.json
-jarvis_workflows.json
+infinitysky_memory.md
+infinitysky_mission.json
+infinitysky_workflows.json
 *.log

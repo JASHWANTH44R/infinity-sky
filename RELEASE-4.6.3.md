@@ -1,13 +1,13 @@
-# DeepX Jarvis `v4.6.3` (`versionCode = 70`)
+# Infinity Sky `v4.6.3` (`versionCode = 70`)
 
 ## Assets
-- **`DeepX-Jarvis-v4.6.3.apk`** (`10.65 MB`, `11,171,171` bytes)
-  - Package: `ai.skydive.agent`
+- **`Infinity-Sky-v4.6.3.apk`** (`10.65 MB`, `11,171,171` bytes)
+  - Package: `ai.infinitysky.agent`
   - Min / Target SDK: Android 8.0 (`26`) / Android 16 (`36`)
   - ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86` (16 KB page-size aligned)
   - SHA-256: `ce764813d14822341522eaae5120e9e3a4056025deeb5d6246e2521cd474ef36`
-  - Signing: Local Android debug certificate (v2 scheme). Rebuild with `SKYDIVE_KEYSTORE_*` env vars before distributing permanent public updates.
-- **`DeepX-Jarvis-Thumbnail.png`** (`1200×1200`)
+  - Signing: Local Android debug certificate (v2 scheme). Rebuild with `INFINITYSKY_KEYSTORE_*` env vars before distributing permanent public updates.
+- **`Infinity-Sky-Thumbnail.png`** (`1200×1200`)
 
 ## What's New in `v4.6.3`
 - **Permission UX & Android 13–16 Restricted Settings helper:**
@@ -32,6 +32,6 @@
 - `zipalign -c -P 16 -v 4`: **Verification successful**
 
 ## Important Install Notes (Android 13–16 & Play Protect)
-- **Play Protect Enhanced Fraud Protection:** Any APK installed from Telegram, WhatsApp, a browser, or Files declaring `AccessibilityService`, `NotificationListenerService`, or `RECEIVE_SMS`/`READ_SMS` is hard-blocked (`"App blocked to protect your device"`). End all active phone/VoIP calls **and** stop DeepX Live Voice (until the green mic dot disappears), temporarily turn off **Play Store → Play Protect → Scan apps with Play Protect**, install `DeepX-Jarvis-v4.6.3.apk`, then turn Play Protect back ON if desired.
-- **Restricted Settings (`⋮` missing):** Open **Settings → Accessibility → Deepx Screen Control**, tap the switch once → tap **OK** → open **App info → `⋮` → Allow restricted settings** → go back and turn ON. (If an Android 15/16 build hides `⋮` entirely, install via **SAI / APKMirror Installer** or `adb install -r DeepX-Jarvis-v4.6.3.apk`.)
+- **Play Protect Enhanced Fraud Protection:** Any APK installed from Telegram, WhatsApp, a browser, or Files declaring `AccessibilityService`, `NotificationListenerService`, or `RECEIVE_SMS`/`READ_SMS` is hard-blocked (`"App blocked to protect your device"`). End all active phone/VoIP calls **and** stop Infinity Sky Live Voice (until the green mic dot disappears), temporarily turn off **Play Store → Play Protect → Scan apps with Play Protect**, install `Infinity-Sky-v4.6.3.apk`, then turn Play Protect back ON if desired.
+- **Restricted Settings (`⋮` missing):** Open **Settings → Accessibility → Infinity Sky Screen Control**, tap the switch once → tap **OK** → open **App info → `⋮` → Allow restricted settings** → go back and turn ON. (If an Android 15/16 build hides `⋮` entirely, install via **SAI / APKMirror Installer** or `adb install -r Infinity-Sky-v4.6.3.apk`.)
 - **Zero-block alternative:** Build `./gradlew assembleVoiceLiteRelease` for a voice-only APK without Accessibility, Notification Reader, or SMS permissions.

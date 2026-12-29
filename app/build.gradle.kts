@@ -6,23 +6,23 @@ plugins {
 }
 
 android {
-    namespace = "ai.skydive.agent"
+    namespace = "ai.infinitysky.agent"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "ai.skydive.agent"
+        applicationId = "ai.infinitysky.agent"
         minSdk = 26
         targetSdk = 36
         versionCode = 70
         versionName = "4.6.3"
-        base.archivesName.set("deepx")
+        base.archivesName.set("infinitysky")
 
         // Universal 64-bit + 32-bit Android support (arm64-v8a, armeabi-v7a, x86_64, x86)
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
         }
 
-        testInstrumentationRunner = "ai.skydive.agent.DeviceProbe"
+        testInstrumentationRunner = "ai.infinitysky.agent.DeviceProbe"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -30,12 +30,12 @@ android {
 
     signingConfigs {
         create("release") {
-            val ksPath = System.getenv("SKYDIVE_KEYSTORE_PATH")
+            val ksPath = System.getenv("INFINITYSKY_KEYSTORE_PATH")
             if (!ksPath.isNullOrBlank()) {
                 storeFile = file(ksPath)
-                storePassword = System.getenv("SKYDIVE_KEYSTORE_PASSWORD") ?: ""
-                keyAlias = System.getenv("SKYDIVE_KEY_ALIAS") ?: ""
-                keyPassword = System.getenv("SKYDIVE_KEY_PASSWORD") ?: ""
+                storePassword = System.getenv("INFINITYSKY_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("INFINITYSKY_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("INFINITYSKY_KEY_PASSWORD") ?: ""
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
@@ -71,7 +71,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (!System.getenv("SKYDIVE_KEYSTORE_PATH").isNullOrBlank()) {
+            signingConfig = if (!System.getenv("INFINITYSKY_KEYSTORE_PATH").isNullOrBlank()) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

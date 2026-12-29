@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Local Zero-API-Key Chatterbox TTS Bridge for Skydive Android v3.0.
+Local Zero-API-Key Chatterbox TTS Bridge for Infinity Sky Android v3.0.
 
 Uses the MIT-licensed `resemble-ai/chatterbox` package (`Chatterbox-Nano` for fast English
 or `Chatterbox-Multilingual V3` for Hindi + 23 languages) and exposes an OpenAI-compatible
@@ -14,8 +14,8 @@ Quick start on Mac (Apple Silicon MPS) / Linux / Windows:
 
 Then connect phone over USB:
     adb reverse tcp:8880 tcp:8880
-and choose "Local Neural Voice (Chatterbox)" in Skydive Settings (URL: http://127.0.0.1:8880).
-(Or point Skydive to http://<your-mac-ip>:8880 on the same Wi-Fi network.)
+and choose "Local Neural Voice (Chatterbox)" in Infinity Sky Settings (URL: http://127.0.0.1:8880).
+(Or point Infinity Sky to http://<your-mac-ip>:8880 on the same Wi-Fi network.)
 """
 
 import argparse
@@ -34,7 +34,7 @@ VOICE_PRESETS = {
     "podcast_f": "https://storage.googleapis.com/chatterbox-demo-samples/prompts/female_random_podcast.wav",
 }
 
-CACHE_DIR = Path.home() / ".cache" / "skydive-chatterbox-voices"
+CACHE_DIR = Path.home() / ".cache" / "infinitysky-chatterbox-voices"
 MODEL_LOCK = threading.Lock()
 MODEL = None
 MODE = "nano"
@@ -150,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Skydive zero-API-key Chatterbox TTS server")
+    parser = argparse.ArgumentParser(description="Infinity Sky zero-API-key Chatterbox TTS server")
     parser.add_argument("--mode", choices=["nano", "turbo", "multilingual"], default="nano")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8880)

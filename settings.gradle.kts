@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Deepx"
+rootProject.name = "InfinitySky"
 include(":app")

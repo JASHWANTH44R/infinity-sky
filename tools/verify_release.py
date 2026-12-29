@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify existing DeepDive Gradle release outputs. No credentials or device required."""
+"""Verify existing Infinity Sky Gradle release outputs. No credentials or device required."""
 import hashlib
 import json
 import os
@@ -52,7 +52,7 @@ for variant in ("PlayStore", "VoiceLite", "Sideload"):
         name = "{http://schemas.android.com/apk/res/android}name"
         permissions = sorted(i.get(name) for i in doc.findall("uses-permission"))
         report["permissions"][variant] = permissions
-        forbidden = {"OverlayService","SkydiveAccessibilityService","SkydiveNotificationService"}
+        forbidden = {"OverlayService","InfinitySkyAccessibilityService","InfinitySkyNotificationService"}
         require(not any(i.get(name).split(".")[-1] in forbidden for i in doc.iter("service")), "Unexpected service")
         require("android.permission.RECORD_AUDIO" in permissions, "No mic permission")
 
@@ -64,7 +64,7 @@ counts["watched"] = {key:sum(i.get("id")==key for i in issues) for key in
 report["lint"] = counts
 require(not (counts["Error"] or counts["Fatal"] or any(counts["watched"].values())), counts)
 mapping = (outputs/"mapping/playStoreRelease/mapping.txt").read_text()
-bridge = "ai.skydive.agent.holo.JarvisHoloOverlayManager$HoloJsBridge"
+bridge = "ai.infinitysky.agent.holo.InfinitySkyHoloOverlayManager$HoloJsBridge"
 require(f"{bridge} -> {bridge}:" in mapping, "Bridge removed")
 methods = ["dismissOverlay","setTouchPassThrough","triggerCloudAiHologram","saveStandaloneHtml"]
 section = mapping.split(f"{bridge} -> {bridge}:",1)[1].split("\nai.",1)[0][:20000]
@@ -123,7 +123,7 @@ for variant in ("playStore", "voiceLite", "sideload", "bundle"):
     require(runtime == (bundle or variant=="playStore"), f"Bad LiteRT packaging for {variant}")
     report["packages"][variant] = result
 require(len(certs)==1,"Mismatched certificates")
-dest = build / "reports/DeepDive-release.json"
+dest = build / "reports/Infinity-Sky-release.json"
 dest.write_text(json.dumps(report, indent=2)+"\n")
 print(dest)
 print(json.dumps(report,indent=2))
