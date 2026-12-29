@@ -33,6 +33,7 @@ internal enum class PrefPage(val group:String, val title:String, val hint:String
     MEMORY("Personalize","Memory","Review saved details or turn off memory and chat history.",Icons.Rounded.Psychology,"remember forget delete"),
     LOOK("Personalize","Appearance","Change the theme, colors and font.",Icons.Rounded.Palette,"light dark mode colour"),
     LOCAL("More","Custom voice server","Optional. Use your own speech server instead of a hosted voice.",Icons.Rounded.Dns,"kokoro piper tts chatterbox"),
+    ABOUT("More","About Infinity Sky","Developer, app details, legal, support and updates.",Icons.Rounded.Info,"about developer arepally jashwanth version build privacy policy terms conditions legal licenses open source feedback contact support history changelog update updates github youtube infinity sky"),
     CONTACT("Personal","Contacts","Save important numbers and find creator channels.",Icons.Rounded.Forum,"youtube whatsapp infinity sky dipeshkyd follow subscribe mom family contact call")
     ;
 
@@ -62,6 +63,7 @@ internal val mainPages = listOf(
     PrefPage.MEMORY,
     PrefPage.LOOK,
     PrefPage.CONTACT,
+    PrefPage.ABOUT,
     PrefPage.TASKS,
     PrefPage.MCP,
     PrefPage.GUIDE

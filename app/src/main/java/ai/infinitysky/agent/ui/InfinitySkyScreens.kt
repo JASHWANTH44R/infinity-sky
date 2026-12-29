@@ -1837,6 +1837,7 @@ fun ConnectedHomeScreen(
     val adaptiveBrief = activeHoloDossier?.brief?.takeIf { it.presentable }
     var draftText by rememberSaveable { mutableStateOf("") }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
     var showCharacterPicker by remember { mutableStateOf(false) }
     var showQuickToolsSheet by remember { mutableStateOf(false) }
     var showMacrosSheet by remember { mutableStateOf(false) }
@@ -2022,7 +2023,7 @@ fun ConnectedHomeScreen(
                     brainLive = brainLive,
                     agentConnected = agentConnected,
                     isPaused = mode == AgentMode.PAUSE,
-                    motionEnabled = !isInLiveCall && !showSettingsSheet && !showCharacterPicker &&
+                    motionEnabled = !isInLiveCall && !showSettingsSheet && !showAbout && !showCharacterPicker &&
                         !showQuickToolsSheet && !showMacrosSheet && !showAutomationStudioSheet &&
                         !showSpeakerPicker && pendingAiAction == null,
                     agentMode = mode,
@@ -2134,7 +2135,14 @@ fun ConnectedHomeScreen(
                     .padding(horizontal = 18.dp, vertical = 10.dp).navigationBarsPadding().imePadding(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (page == null) SettingsIndex(query, { query = it }, status) { page = it }
+                if (page == null) SettingsIndex(query, { query = it }, status) { next ->
+                    if (next == PrefPage.ABOUT) {
+                        showAbout = true
+                        showSettingsSheet = false
+                    } else {
+                        page = next
+                    }
+                }
                 if (page == PrefPage.GUIDE) InfinitySkyQuickGuide(
                     link = { page = PrefPage.MCP }, access = { page = PrefPage.ACCESS },
                     memory = { page = PrefPage.MEMORY }
@@ -4566,6 +4574,10 @@ fun ConnectedHomeScreen(
             onFloatCall = onFloatCall,
             onEndCall = onEndLiveCall
         )
+    }
+
+    if (showAbout) {
+        AboutInfinitySkyDialog(onDismiss = { showAbout = false })
     }
 }
 
