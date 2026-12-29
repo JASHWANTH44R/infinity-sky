@@ -98,6 +98,14 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Fetch Robolectric's Android runtime jars from Google's Maven Central mirror.
+        // repo1.maven.org intermittently rate-limits CI runners with HTTP 429.
+        unitTests.all {
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2"
+            )
+        }
     }
 
     lint {

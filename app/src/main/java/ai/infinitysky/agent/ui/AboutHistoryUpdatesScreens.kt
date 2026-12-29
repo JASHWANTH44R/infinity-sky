@@ -340,7 +340,7 @@ private fun AboutUpdatesStatusCard(loading: Boolean, result: AboutUpdateResult?)
     val message = when {
         loading -> "Contacting GitHub to find the latest published release…"
         result == null -> "Tap Check for Updates to compare this build with GitHub."
-        else -> result?.message.orEmpty()
+        else -> result.message
     }
     AboutGlassCard(modifier = Modifier.fillMaxWidth(), accent = accent) {
         Row(
