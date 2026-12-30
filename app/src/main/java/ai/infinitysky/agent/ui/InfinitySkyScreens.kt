@@ -94,8 +94,10 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.ui.graphics.luminance
 import ai.infinitysky.agent.core.ExplicitVaultStore
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -760,22 +762,22 @@ fun ConnectScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Surface(
+            Button(
+                onClick = onContinue,
                 shape = RoundedCornerShape(26.dp),
-                color = if (agentConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (agentConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = if (agentConnected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .pressBounce(onClick = onContinue)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (agentConnected) "Next: Permissions" else "Continue to Permissions",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (agentConnected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Text(
+                    text = if (agentConnected) "Next: Permissions" else "Continue to Permissions",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
             if (!agentConnected) {
                 TextButton(onClick = onSkip) {
@@ -1075,23 +1077,20 @@ fun PermissionsScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Surface(
+            Button(
+                onClick = if (ready) onContinue else nextMissingAction,
                 shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.primary,
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(58.dp)
-                    .pressBounce(onClick = if (ready) onContinue else nextMissingAction)
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Text(
-                        text = ctaText,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = ctaText,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
             }
             if (showOnboardingStep && !ready) {
                 TextButton(onClick = onSkip) {
@@ -1351,22 +1350,19 @@ fun VoiceSetupScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Surface(
+            Button(
+                onClick = { triggerConnect(keyInput, manualTap = true) },
+                enabled = !busy,
                 shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .pressBounce { triggerConnect(keyInput, manualTap = true) }
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (busy) "Connecting to Google AI Studio…" else "Connect Gemini API",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
+                Text(
+                    text = if (busy) "Connecting to Google AI Studio…" else "Connect Gemini API",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
             TextButton(onClick = onSkip) {
                 Text(
@@ -4492,7 +4488,7 @@ fun ConnectedHomeScreen(
         ModalBottomSheet(
             onDismissRequest = { showMacrosSheet = false },
             sheetState = macroSheetState,
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Box(
                 modifier = Modifier
@@ -5297,6 +5293,7 @@ private fun LivingVoiceOrbPanel(
  * On-Device Macro & Routine Studio Tab — run built-in routines in 1 tap or build custom
  * multi-step routines triggered by tap, voice, or AntiGem MCP!
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MacroStudioPanel(
     macros: List<InfinitySkyMacro>,
@@ -5337,28 +5334,17 @@ private fun MacroStudioPanel(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.pressBounce { showBuilder = !showBuilder }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "New Macro",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (showBuilder) "Close" else "New",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
+                FilledTonalButton(onClick = { showBuilder = !showBuilder }) {
+                    Icon(
+                        imageVector = if (showBuilder) Icons.Rounded.Close else Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (showBuilder) "Close" else "New",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         }
@@ -5397,7 +5383,7 @@ private fun MacroStudioPanel(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChipPill("Volume", includeVol) { includeVol = !includeVol }
                             FilterChipPill("DND On", includeDnd) { includeDnd = !includeDnd }
                             FilterChipPill("Torch On", includeTorch) { includeTorch = !includeTorch }
@@ -5414,7 +5400,7 @@ private fun MacroStudioPanel(
                             )
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChipPill("Launch App", !useYoutubeSearch) { useYoutubeSearch = false }
                             FilterChipPill("Play on YouTube", useYoutubeSearch) { useYoutubeSearch = true }
                         }
@@ -5433,13 +5419,8 @@ private fun MacroStudioPanel(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .pressBounce(enabled = customName.isNotBlank()) {
+                        Button(
+                            onClick = {
                                     val builtSteps = buildList {
                                         if (includeDnd) {
                                             add(MacroStep("set_dnd", buildJsonObject { put("enabled", true) }, "DND On"))
@@ -5472,15 +5453,11 @@ private fun MacroStudioPanel(
                                         customAppOrYt = ""
                                         showBuilder = false
                                     }
-                                }
+                            },
+                            enabled = customName.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "Save Routine",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
+                            Text(text = "Save Routine", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -5553,22 +5530,20 @@ private fun MacroStudioPanel(
                         }
                     }
 
-                    Surface(
+                    FilledIconButton(
+                        onClick = { onRunMacro(macro.id) },
                         shape = CircleShape,
-                        color = SoftGreen.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, SoftGreen.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .size(44.dp)
-                            .pressBounce { onRunMacro(macro.id) }
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = SoftGreen.copy(alpha = 0.16f),
+                            contentColor = SoftGreen
+                        ),
+                        modifier = Modifier.size(44.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Run ${macro.name}",
-                                tint = SoftGreen,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Run ${macro.name}",
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -5578,22 +5553,17 @@ private fun MacroStudioPanel(
 
 @Composable
 private fun FilterChipPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else Color.Transparent
-        ),
-        modifier = Modifier.pressBounce(onClick = onClick)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-        )
-    }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1
+            )
+        }
+    )
 }
 
 @Composable
