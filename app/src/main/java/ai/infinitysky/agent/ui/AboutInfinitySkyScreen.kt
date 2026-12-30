@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -80,12 +81,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -431,106 +429,47 @@ private fun InfinitySkyLogo(size: Dp = 118.dp) {
     )
     Box(
         modifier = Modifier
-            .size(size)
+            .size(width = size * 1.92f, height = size)
             .clearAndSetSemantics { contentDescription = "Infinity Sky glowing infinity logo" },
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val w = this.size.width
             val h = this.size.height
-            val cx = w / 2f
-            val cy = h / 2f
+            val center = Offset(w / 2f, h / 2f)
+            // Soft aurora bloom behind the cloud-infinity emblem.
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFF8B5CF6).copy(alpha = 0.44f * pulse),
-                        Color(0xFF6D28D9).copy(alpha = 0.16f * pulse),
+                        Color(0xFF60A5FA).copy(alpha = 0.34f * pulse),
+                        Color(0xFF8B5CF6).copy(alpha = 0.22f * pulse),
                         Color.Transparent
                     ),
-                    center = Offset(cx, cy),
-                    radius = w * 0.56f
+                    center = center,
+                    radius = w * 0.52f
                 ),
-                radius = w * 0.56f,
-                center = Offset(cx, cy)
+                radius = w * 0.52f,
+                center = center
             )
             drawCircle(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF1C1630), Color(0xFF090710)),
-                    startY = cy - w * 0.42f,
-                    endY = cy + w * 0.42f
-                ),
-                radius = w * 0.42f,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                brush = Brush.sweepGradient(
+                brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFF8B5CF6),
-                        Color(0x55FFFFFF),
-                        Color(0xFFE879F9),
-                        Color(0x668B5CF6),
-                        Color(0xFF8B5CF6)
+                        Color(0xFFE879F9).copy(alpha = 0.20f * pulse),
+                        Color.Transparent
                     ),
-                    center = Offset(cx, cy)
+                    center = Offset(w * 0.64f, h * 0.58f),
+                    radius = h * 0.62f
                 ),
-                radius = w * 0.42f,
-                center = Offset(cx, cy),
-                style = Stroke(width = w * 0.024f)
-            )
-
-            val rx = w * 0.225f
-            val ry = h * 0.15f
-            val infinity = Path().apply {
-                moveTo(cx, cy)
-                cubicTo(
-                    cx - rx * 0.28f, cy - ry * 1.55f,
-                    cx - rx * 1.35f, cy - ry * 1.35f,
-                    cx - rx * 1.35f, cy
-                )
-                cubicTo(
-                    cx - rx * 1.35f, cy + ry * 1.35f,
-                    cx - rx * 0.28f, cy + ry * 1.55f,
-                    cx, cy
-                )
-                cubicTo(
-                    cx + rx * 0.28f, cy - ry * 1.55f,
-                    cx + rx * 1.35f, cy - ry * 1.35f,
-                    cx + rx * 1.35f, cy
-                )
-                cubicTo(
-                    cx + rx * 1.35f, cy + ry * 1.35f,
-                    cx + rx * 0.28f, cy + ry * 1.55f,
-                    cx, cy
-                )
-            }
-            val strokeBrush = Brush.linearGradient(
-                colors = listOf(Color(0xFF7DD3FC), Color(0xFFA78BFA), Color(0xFFE879F9)),
-                start = Offset(cx - rx * 1.4f, cy - ry),
-                end = Offset(cx + rx * 1.4f, cy + ry)
-            )
-            drawPath(
-                path = infinity,
-                brush = strokeBrush,
-                alpha = 0.16f * pulse,
-                style = Stroke(width = w * 0.15f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            drawPath(
-                path = infinity,
-                brush = strokeBrush,
-                alpha = 0.34f * pulse,
-                style = Stroke(width = w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            drawPath(
-                path = infinity,
-                brush = strokeBrush,
-                style = Stroke(width = w * 0.042f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            drawCircle(
-                color = Color.White,
-                radius = w * 0.024f,
-                center = Offset(cx, cy)
+                radius = h * 0.62f,
+                center = Offset(w * 0.64f, h * 0.58f)
             )
         }
+        Image(
+            painter = painterResource(R.drawable.infinitysky_logo_emblem),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
