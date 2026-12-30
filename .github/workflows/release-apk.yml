@@ -83,7 +83,6 @@ jobs:
         run: gradle assembleSideloadRelease assembleVoiceLiteRelease --stacktrace --no-daemon
 
       - name: Collect and rename release APKs
-        id: apks
         shell: bash
         run: |
           set -euo pipefail
@@ -100,7 +99,6 @@ jobs:
               exit 1
             fi
             cp "$src" "$OUT/$dest"
-            echo "$OUT/$dest" >> "$GITHUB_OUTPUT"
             echo "Prepared $dest ($(stat -c%s "$OUT/$dest") bytes)"
           }
 
