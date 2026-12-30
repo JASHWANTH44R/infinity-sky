@@ -222,9 +222,9 @@ class AboutInfinitySkyTest {
         assertTrue(AboutVersions.matchesInstalled("4.6.0 – 4.6.2", "4.6.2"))
         assertFalse(AboutVersions.matchesInstalled("4.6.0 – 4.6.2", "4.6.3"))
         assertFalse(AboutVersions.matchesInstalled("4.6.0 – 4.6.2", "4.5.9"))
-        assertTrue(AboutVersions.matchesInstalled("4.6.3", "v4.6.3"))
-        assertFalse(AboutVersions.matchesInstalled("4.6.3", "4.6.4"))
-        assertEquals("4.6.3", AboutVersions.currentEntry()?.version)
+        assertTrue(AboutVersions.matchesInstalled("4.6.4", "v4.6.4"))
+        assertFalse(AboutVersions.matchesInstalled("4.6.4", "4.6.5"))
+        assertEquals("4.6.4", AboutVersions.currentEntry()?.version)
     }
 
     @Test fun buildLabelIsHumanReadableForEveryFlavor() {

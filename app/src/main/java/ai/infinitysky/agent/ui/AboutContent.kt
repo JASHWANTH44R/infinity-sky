@@ -220,6 +220,16 @@ data class AboutVersionEntry(
 object AboutVersions {
     val entries: List<AboutVersionEntry> = listOf(
         AboutVersionEntry(
+            version = "4.6.4",
+            headline = "Material 3 redesign & new Infinity Sky logo",
+            highlights = listOf(
+                "New Infinity Sky cloud-infinity launcher icon, themed monochrome icon, notification glyph and About emblem.",
+                "Full Material 3 typography, shape and color-role foundation with System, Light and Dark appearance settings.",
+                "Material 3 controls across chat, macros, live calls, permissions, settings and onboarding.",
+                "Macros promoted to a top-level home tab with wrapping palette, font and model pickers."
+            )
+        ),
+        AboutVersionEntry(
             version = "4.6.3",
             headline = "Permission experience & Android 13–16 hardening",
             highlights = listOf(
