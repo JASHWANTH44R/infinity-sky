@@ -235,15 +235,18 @@ object AgentPrefs {
     }
 
     fun getThemePreference(context: Context): String =
-        prefs(context).getString(KEY_DARK_THEME_MODE, "system") ?: "system"
+        normalizeThemePreference(prefs(context).getString(KEY_DARK_THEME_MODE, "system"))
 
     fun setThemePreference(context: Context, mode: String) {
-        val clean = when (mode.lowercase()) {
-            "light", "dark" -> mode.lowercase()
+        prefs(context).edit().putString(KEY_DARK_THEME_MODE, normalizeThemePreference(mode)).apply()
+    }
+
+    private fun normalizeThemePreference(raw: String?): String =
+        when (raw?.trim()?.lowercase()) {
+            "light" -> "light"
+            "dark" -> "dark"
             else -> "system"
         }
-        prefs(context).edit().putString(KEY_DARK_THEME_MODE, clean).apply()
-    }
 
     fun getUserName(context: Context): String =
         prefs(context).getString(KEY_USER_NAME, "")?.trim().orEmpty()

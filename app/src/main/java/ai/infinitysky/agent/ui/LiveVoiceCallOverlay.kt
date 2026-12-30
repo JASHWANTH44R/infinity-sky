@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,9 +34,13 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +67,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.infinitysky.agent.service.VoiceOrbState
-import ai.infinitysky.agent.ui.theme.pressBounce
 import ai.infinitysky.agent.voice.InfinitySkySessionManager
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
@@ -213,36 +215,36 @@ fun LiveVoiceCallOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(999.dp),
-                        shadowElevation = 4.dp,
-                        darkMode = true,
-                        tintColor = if (showCaptions) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
-                        modifier = Modifier.pressBounce { showCaptions = !showCaptions }
-                    ) {
-                        Text(
-                            text = "CC",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (showCaptions) Color.White else Color.White.copy(alpha = 0.55f),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    FilterChip(
+                        selected = showCaptions,
+                        onClick = { showCaptions = !showCaptions },
+                        label = {
+                            Text(
+                                text = "CC",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.White.copy(alpha = 0.08f),
+                            labelColor = Color.White.copy(alpha = 0.55f),
+                            selectedContainerColor = Color.White.copy(alpha = 0.22f),
+                            selectedLabelColor = Color.White
                         )
-                    }
+                    )
 
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(999.dp),
-                        shadowElevation = 4.dp,
-                        darkMode = true,
-                        tintColor = Color.White.copy(alpha = 0.10f),
-                        modifier = Modifier.pressBounce { showReportDialog = true }
+                    IconButton(
+                        onClick = { showReportDialog = true },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            containerColor = Color.White.copy(alpha = 0.10f),
+                            contentColor = Color.White.copy(alpha = 0.78f)
+                        ),
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Flag,
                             contentDescription = "Report AI response",
-                            tint = Color.White.copy(alpha = 0.78f),
-                            modifier = Modifier
-                                .padding(horizontal = 9.dp, vertical = 6.dp)
-                                .size(14.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
 
@@ -376,25 +378,23 @@ fun LiveVoiceCallOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Surface(
+                        FilledIconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onToggleMute()
+                            },
                             shape = CircleShape,
-                            color = if (isMuted) Color.White else Color.White.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                            modifier = Modifier
-                                .size(56.dp)
-                                .pressBounce {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onToggleMute()
-                                }
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = if (isMuted) Color.White else Color.White.copy(alpha = 0.12f),
+                                contentColor = if (isMuted) Color(0xFF0F172A) else Color.White
+                            ),
+                            modifier = Modifier.size(56.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                                    contentDescription = if (isMuted) "Unmute" else "Mute",
-                                    tint = if (isMuted) Color(0xFF0F172A) else Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = if (isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                contentDescription = if (isMuted) "Unmute" else "Mute",
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                         Text(
                             text = if (isMuted) "Unmute" else "Mute",
@@ -405,25 +405,23 @@ fun LiveVoiceCallOverlay(
                     }
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Surface(
+                        FilledIconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onInterrupt()
+                            },
                             shape = CircleShape,
-                            color = WingedVisorTokens.FrostedSkyCyan.copy(alpha = 0.20f),
-                            border = BorderStroke(1.dp, WingedVisorTokens.FrostedSkyCyan.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .size(56.dp)
-                                .pressBounce {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onInterrupt()
-                                }
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = WingedVisorTokens.FrostedSkyCyan.copy(alpha = 0.20f),
+                                contentColor = WingedVisorTokens.FrostedSkyCyan
+                            ),
+                            modifier = Modifier.size(56.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.GraphicEq,
-                                    contentDescription = "Barge-In",
-                                    tint = WingedVisorTokens.FrostedSkyCyan,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = "Barge-In",
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                         Text(
                             text = "Barge-In",
@@ -434,25 +432,23 @@ fun LiveVoiceCallOverlay(
                     }
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Surface(
+                        FilledIconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onEndCall()
+                            },
                             shape = CircleShape,
-                            color = Color(0xFFEF4444),
-                            shadowElevation = 8.dp,
-                            modifier = Modifier
-                                .size(60.dp)
-                                .pressBounce {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onEndCall()
-                                }
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Color(0xFFEF4444),
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier.size(60.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CallEnd,
-                                    contentDescription = "End Call",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.CallEnd,
+                                contentDescription = "End Call",
+                                modifier = Modifier.size(26.dp)
+                            )
                         }
                         Text(
                             text = "End",

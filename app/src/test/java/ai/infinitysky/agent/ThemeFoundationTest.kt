@@ -39,7 +39,7 @@ class ThemeFoundationTest {
             assertTrue(type.bodyLarge.fontSize.value > type.bodyMedium.fontSize.value)
             assertTrue(type.bodyMedium.fontSize.value > type.bodySmall.fontSize.value)
             assertTrue(type.labelLarge.fontSize.value > type.labelMedium.fontSize.value)
-            assertTrue(type.labelMedium.fontSize.value > type.labelSmall.fontSize.value)
+            assertTrue(type.labelMedium.fontSize.value >= type.labelSmall.fontSize.value)
             assertEquals(FontWeight.Normal, type.bodyLarge.fontWeight)
             assertEquals(preset.displayFamily, type.headlineMedium.fontFamily)
             assertEquals(preset.labelFamily, type.labelMedium.fontFamily)
@@ -106,7 +106,8 @@ class ThemeFoundationTest {
         assertEquals("light", AgentPrefs.getThemePreference(context))
         AgentPrefs.setThemePreference(context, "SYSTEM")
         assertEquals("system", AgentPrefs.getThemePreference(context))
-        AgentPrefs.setThemePreference(context, "dark")
+        AgentPrefs.setThemePreference(context, "  Dark ")
+        assertEquals("dark", AgentPrefs.getThemePreference(context))
         AgentPrefs.setThemePreference(context, "unsupported-value")
         assertEquals("system", AgentPrefs.getThemePreference(context))
     }

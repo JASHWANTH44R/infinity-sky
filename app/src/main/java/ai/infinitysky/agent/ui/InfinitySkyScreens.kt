@@ -1658,6 +1658,7 @@ private fun SpeakerPickerBottomSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PermissionCard(
     icon: ImageVector,
@@ -1671,12 +1672,15 @@ private fun PermissionCard(
         label = "perm_border"
     )
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = if (granted) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
         border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressBounce(onClick = onClick)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1684,7 +1688,7 @@ private fun PermissionCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.small,
                 color = if (granted) SoftGreen.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.size(42.dp)
             ) {
@@ -2124,7 +2128,7 @@ fun ConnectedHomeScreen(
         ModalBottomSheet(
             onDismissRequest = { showSettingsSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
