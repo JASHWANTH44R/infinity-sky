@@ -1,5 +1,8 @@
 package ai.infinitysky.agent.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -7,12 +10,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -21,13 +27,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import ai.infinitysky.agent.R
 import ai.infinitysky.agent.ui.WingedVisorPaletteSpec
 
@@ -141,6 +151,7 @@ val InfinitySkyPalettes: List<InfinitySkyPaletteSpec> = listOf(
             onPrimaryContainer = Color(0xFF1E3A8A),
             secondary = Color(0xFF6E6E73),
             onSecondary = Color(0xFFFFFFFF),
+            tertiary = Color(0xFF7C3AED),
             background = Color(0xFFF5F5F7),
             onBackground = Color(0xFF1D1D1F),
             surface = Color(0xFFFFFFFF),
@@ -157,6 +168,7 @@ val InfinitySkyPalettes: List<InfinitySkyPaletteSpec> = listOf(
             onPrimaryContainer = Color(0xFFDBEAFE),
             secondary = Color(0xFF94A3B8),
             onSecondary = Color(0xFF0F172A),
+            tertiary = Color(0xFFC4B5FD),
             background = Color(0xFF090D16),
             onBackground = Color(0xFFF8FAFC),
             surface = Color(0xFF111827),
@@ -182,6 +194,7 @@ val InfinitySkyPalettes: List<InfinitySkyPaletteSpec> = listOf(
             onPrimaryContainer = Color(0xFF115E59),
             secondary = Color(0xFF4B5563),
             onSecondary = Color(0xFFFFFFFF),
+            tertiary = Color(0xFF0369A1),
             background = Color(0xFFF5F8F7),
             onBackground = Color(0xFF111827),
             surface = Color(0xFFFFFFFF),
@@ -198,6 +211,7 @@ val InfinitySkyPalettes: List<InfinitySkyPaletteSpec> = listOf(
             onPrimaryContainer = Color(0xFFCCFBF1),
             secondary = Color(0xFF9CA3AF),
             onSecondary = Color(0xFF111827),
+            tertiary = Color(0xFF7DD3FC),
             background = Color(0xFF0B0F14),
             onBackground = Color(0xFFF8FAFC),
             surface = Color(0xFF131922),
@@ -223,6 +237,7 @@ val InfinitySkyPalettes: List<InfinitySkyPaletteSpec> = listOf(
             onPrimaryContainer = Color(0xFF78350F),
             secondary = Color(0xFF57534E),
             onSecondary = Color(0xFFFFFFFF),
+            tertiary = Color(0xFF9A3412),
             background = Color(0xFFFAF8F4),
             onBackground = Color(0xFF1C1917),
             surface = Color(0xFFFFFFFF),
@@ -239,6 +254,7 @@ val InfinitySkyPalettes: List<InfinitySkyPaletteSpec> = listOf(
             onPrimaryContainer = Color(0xFFFEF3C7),
             secondary = Color(0xFFA8A29E),
             onSecondary = Color(0xFF1C1917),
+            tertiary = Color(0xFFFDBA74),
             background = Color(0xFF141210),
             onBackground = Color(0xFFFAFAF9),
             surface = Color(0xFF1F1B18),
@@ -264,6 +280,7 @@ val InfinitySkyPalettes: List<InfinitySkyPaletteSpec> = listOf(
             onPrimaryContainer = Color(0xFF312E81),
             secondary = Color(0xFF52525B),
             onSecondary = Color(0xFFFFFFFF),
+            tertiary = Color(0xFF0F766E),
             background = Color(0xFFF4F4F6),
             onBackground = Color(0xFF18181B),
             surface = Color(0xFFFFFFFF),
@@ -280,6 +297,7 @@ val InfinitySkyPalettes: List<InfinitySkyPaletteSpec> = listOf(
             onPrimaryContainer = Color(0xFFE0E7FF),
             secondary = Color(0xFFA1A1AA),
             onSecondary = Color(0xFF18181B),
+            tertiary = Color(0xFF5EEAD4),
             background = Color(0xFF0A0A0E),
             onBackground = Color(0xFFF4F4F5),
             surface = Color(0xFF14141A),
@@ -298,7 +316,35 @@ fun resolveInfinitySkyPalette(paletteId: String): InfinitySkyPaletteSpec =
 fun resolveInfinitySkyFontSpec(presetId: String): InfinitySkyFontSpec =
     InfinitySkyFontPresets.firstOrNull { it.id == presetId.trim().lowercase() } ?: InfinitySkyFontPresets.first()
 
-private fun buildInfinitySkyTypography(spec: InfinitySkyFontSpec): Typography = Typography(
+internal fun buildInfinitySkyTypography(spec: InfinitySkyFontSpec): Typography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = spec.displayFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 42.sp,
+        lineHeight = 50.sp,
+        letterSpacing = (-0.8).sp
+    ),
+    displayMedium = TextStyle(
+        fontFamily = spec.displayFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 36.sp,
+        lineHeight = 44.sp,
+        letterSpacing = (-0.6).sp
+    ),
+    displaySmall = TextStyle(
+        fontFamily = spec.displayFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 31.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.45).sp
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = spec.displayFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 29.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.5).sp
+    ),
     headlineMedium = TextStyle(
         fontFamily = spec.displayFamily,
         fontWeight = FontWeight.Bold,
@@ -333,6 +379,12 @@ private fun buildInfinitySkyTypography(spec: InfinitySkyFontSpec): Typography = 
         fontSize = 13.5.sp,
         lineHeight = 19.sp
     ),
+    bodyLarge = TextStyle(
+        fontFamily = spec.bodyFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 24.sp
+    ),
     bodyMedium = TextStyle(
         fontFamily = spec.bodyFamily,
         fontWeight = FontWeight.Normal,
@@ -357,8 +409,77 @@ private fun buildInfinitySkyTypography(spec: InfinitySkyFontSpec): Typography = 
         fontSize = if (spec.id == "hud") 11.sp else 12.sp,
         lineHeight = 16.sp,
         letterSpacing = if (spec.id == "hud") 0.4.sp else 0.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = spec.labelFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = if (spec.id == "hud") 0.5.sp else 0.1.sp
     )
 )
+
+/** Material 3 shape scale shared by every component so cards, sheets and fields feel consistent. */
+val InfinitySkyShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp)
+)
+
+/**
+ * Fills the Material 3 surface-container, container and inverse roles that the palette
+ * literals above do not spell out. Without this, components such as ModalBottomSheet,
+ * NavigationBar, dialogs and chips silently fall back to the baseline purple scheme.
+ */
+internal fun deriveInfinitySkyColorScheme(scheme: ColorScheme, dark: Boolean): ColorScheme {
+    val containerLowest = if (dark) scheme.background else scheme.surface
+    val containerLow = if (dark) scheme.surface else lerp(scheme.background, scheme.surface, 0.55f)
+    val container = if (dark) lerp(scheme.surface, scheme.surfaceVariant, 0.35f)
+    else lerp(scheme.background, scheme.surfaceVariant, 0.5f)
+    val containerHigh = if (dark) lerp(scheme.surface, scheme.surfaceVariant, 0.68f) else scheme.surfaceVariant
+    val containerHighest = if (dark) scheme.surfaceVariant else lerp(scheme.surfaceVariant, scheme.outline, 0.32f)
+    val secondaryContainer = if (dark) lerp(scheme.surfaceVariant, scheme.secondary, 0.30f)
+    else lerp(scheme.secondary, scheme.surface, 0.84f)
+    val onSecondaryContainer = if (dark) lerp(scheme.secondary, scheme.onSurface, 0.78f)
+    else lerp(scheme.secondary, scheme.onSurface, 0.35f)
+    val tertiaryContainer = if (dark) lerp(scheme.surfaceVariant, scheme.tertiary, 0.32f)
+    else lerp(scheme.tertiary, scheme.surface, 0.84f)
+    val onTertiaryContainer = if (dark) lerp(scheme.tertiary, scheme.onSurface, 0.76f)
+    else lerp(scheme.tertiary, scheme.onSurface, 0.34f)
+    val errorContainer = lerp(scheme.error, scheme.surface, if (dark) 0.78f else 0.86f)
+    val onErrorContainer = if (dark) lerp(scheme.error, scheme.onSurface, 0.55f)
+    else lerp(scheme.error, scheme.onSurface, 0.35f)
+    return scheme.copy(
+        surfaceDim = if (dark) scheme.background else lerp(scheme.surface, scheme.background, 0.28f),
+        surfaceBright = if (dark) lerp(scheme.surface, scheme.onSurface, 0.10f) else scheme.surface,
+        surfaceContainerLowest = containerLowest,
+        surfaceContainerLow = containerLow,
+        surfaceContainer = container,
+        surfaceContainerHigh = containerHigh,
+        surfaceContainerHighest = containerHighest,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = onSecondaryContainer,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = onTertiaryContainer,
+        onTertiary = if (dark) scheme.background else Color.White,
+        errorContainer = errorContainer,
+        onErrorContainer = onErrorContainer,
+        onError = if (dark) Color(0xFF3B0A0A) else Color.White,
+        outlineVariant = lerp(scheme.outline, scheme.surface, 0.55f),
+        inverseSurface = scheme.onSurface,
+        inverseOnSurface = if (dark) scheme.background else scheme.surface,
+        inversePrimary = scheme.primary,
+        scrim = Color.Black
+    )
+}
+
+private fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 fun Modifier.pressBounce(
     enabled: Boolean = true,
@@ -413,10 +534,26 @@ fun InfinitySkyTheme(
     val palette = remember(paletteId) { resolveInfinitySkyPalette(paletteId) }
     val fontSpec = remember(fontPresetId) { resolveInfinitySkyFontSpec(fontPresetId) }
     val typography = remember(fontSpec) { buildInfinitySkyTypography(fontSpec) }
+    val colorScheme = remember(palette, darkTheme) {
+        deriveInfinitySkyColorScheme(if (darkTheme) palette.dark else palette.light, darkTheme)
+    }
+
+    // Keep status/navigation bar icons readable when the in-app theme differs from the system theme.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+    }
 
     MaterialTheme(
-        colorScheme = if (darkTheme) palette.dark else palette.light,
+        colorScheme = colorScheme,
         typography = typography,
+        shapes = InfinitySkyShapes,
         content = content
     )
 }

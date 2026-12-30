@@ -1079,14 +1079,11 @@ class MainActivity : ComponentActivity() {
                             AgentPrefs.setFontPreset(applicationContext, nextFont)
                             McpState.setFontPreset(nextFont)
                         },
-                        onToggleTheme = {
-                            val systemDark = (resources.configuration.uiMode and
-                                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                                android.content.res.Configuration.UI_MODE_NIGHT_YES
-                            val next = when (themePref) {
-                                "dark" -> "light"
-                                "light" -> "dark"
-                                else -> if (systemDark) "light" else "dark"
+                        onSelectThemePreference = { requested ->
+                            val next = when (requested.lowercase()) {
+                                "dark" -> "dark"
+                                "light" -> "light"
+                                else -> "system"
                             }
                             themePref = next
                             AgentPrefs.setThemePreference(applicationContext, next)

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,12 +66,16 @@ fun LiquidAuroraStudioBackdrop(
     darkMode: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.45f,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val baseBg = if (darkMode) Color(0xFF080F19) else Color(0xFFF5F5F7)
-    val orbA = if (darkMode) Color(0xFF266693).copy(alpha = 0.22f) else Color(0xFFDCE8FA).copy(alpha = 0.90f)
-    val orbB = if (darkMode) Color(0xFF167079).copy(alpha = 0.16f) else Color(0xFFE1F2F2).copy(alpha = 0.85f)
-    val orbC = if (darkMode) Color(0xFF06B6D4).copy(alpha = 0.12f) else Color(0xFFE0F2FE).copy(alpha = 0.55f)
-    val gridLine = if (darkMode) Color.White.copy(alpha = 0.012f) else Color(0xFF0F172A).copy(alpha = 0.010f)
-    val centerLift = if (darkMode) Color(0xFF111827).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.65f)
+    // Follow the active Material 3 palette so switching colors visibly refreshes the whole stage.
+    val scheme = MaterialTheme.colorScheme
+    val baseBg = scheme.background
+    val orbA = scheme.primary.copy(alpha = if (darkMode) 0.20f else 0.16f)
+    val orbB = scheme.tertiary.copy(alpha = if (darkMode) 0.15f else 0.13f)
+    val orbC = scheme.secondary.copy(alpha = if (darkMode) 0.11f else 0.10f)
+    val gridLine = scheme.onBackground.copy(alpha = if (darkMode) 0.022f else 0.018f)
+    val centerLift = (if (darkMode) scheme.surfaceContainerHigh else scheme.surface).copy(
+        alpha = if (darkMode) 0.30f else 0.66f
+    )
 
     Box(
         modifier = modifier
@@ -357,20 +363,34 @@ fun StudioGlassChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    // Material 3 AssistChip: proper 48dp touch target, ripple and accessibility semantics.
     val darkMode = MaterialTheme.colorScheme.background.luminance() < 0.45f
-    LiquidGlassSurface(
-        modifier = modifier.pressBounce(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
-        shadowElevation = 3.dp,
-        darkMode = darkMode
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
-            Text(text = label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-        }
-    }
+    AssistChip(
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
+        },
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = if (darkMode) Color(0xFF111827).copy(alpha = 0.66f) else Color.White.copy(alpha = 0.82f),
+            labelColor = MaterialTheme.colorScheme.onSurface
+        ),
+        border = AssistChipDefaults.assistChipBorder(
+            enabled = true,
+            borderColor = if (darkMode) Color.White.copy(alpha = 0.18f) else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+    )
 }

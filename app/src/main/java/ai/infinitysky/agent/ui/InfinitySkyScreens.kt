@@ -26,6 +26,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -91,16 +93,24 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.ui.graphics.luminance
 import ai.infinitysky.agent.core.ExplicitVaultStore
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -1721,7 +1731,7 @@ private fun PermissionCard(
 /**
  * Screen 3 — Connected Home (Living Voice Orb + Direct Chat + Macro Studio + 3-Way Mode Dock)
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ConnectedHomeScreen(
     orbState: VoiceOrbState,
@@ -1779,7 +1789,7 @@ fun ConnectedHomeScreen(
     fontPresetId: String = AgentPrefs.DEFAULT_FONT_PRESET,
     onSelectColorPalette: (String) -> Unit = {},
     onSelectFontPreset: (String) -> Unit = {},
-    onToggleTheme: () -> Unit = {},
+    onSelectThemePreference: (String) -> Unit = {},
     onCopyAntiGemScript: () -> Unit = {},
     onClearActivity: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -1893,7 +1903,8 @@ fun ConnectedHomeScreen(
                 ) {
                     listOf(
                         HomeTab.VOICE to "Assistant",
-                        HomeTab.CHAT to "Chat"
+                        HomeTab.CHAT to "Chat",
+                        HomeTab.MACROS to "Macros"
                     ).forEach { (tab, label) ->
                         val selected = activeTab == tab
                         val tabBg by animateColorAsState(
@@ -1920,7 +1931,7 @@ fun ConnectedHomeScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                             )
                         }
                     }
@@ -3930,147 +3941,119 @@ fun ConnectedHomeScreen(
                     // Card 9: Appearance (theme, colors, font)
                 if (page == PrefPage.LOOK) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                     Column(Modifier.padding(16.dp)) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .pressBounce { onToggleTheme() },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (themePreference == "dark") Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                            contentDescription = "Theme",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                    Icon(
+                        imageVector = Icons.Rounded.DarkMode,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column {
                         Text("Appearance", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    ) {
                         Text(
-                            text = if (themePreference == "dark") "Dark" else "Light",
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            text = "Follow your device theme or pick one just for Infinity Sky.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                val themeOptions = listOf(
+                    "system" to "System",
+                    "light" to "Light",
+                    "dark" to "Dark"
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    themeOptions.forEachIndexed { index, (mode, label) ->
+                        SegmentedButton(
+                            selected = themePreference == mode,
+                            onClick = { onSelectThemePreference(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = themeOptions.size),
+                            label = { Text(label, maxLines = 1) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = "Colors",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     InfinitySkyPalettes.forEach { pal ->
                         val selected = colorPaletteId == pal.id
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(
-                                1.2.dp,
-                                if (selected) Color(pal.swatchHex) else Color.Transparent
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .pressBounce { onSelectColorPalette(pal.id) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(pal.swatchHex))
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectColorPalette(pal.id) },
+                            label = {
                                 Text(
                                     text = pal.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
                                 )
+                            },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(pal.swatchHex))
+                                )
                             }
-                        }
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "Font",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     InfinitySkyFontPresets.forEach { fp ->
                         val selected = fontPresetId == fp.id
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(
-                                1.2.dp,
-                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else Color.Transparent
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .pressBounce { onSelectFontPreset(fp.id) }
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectFontPreset(fp.id) },
+                            label = {
                                 Text(
-                                    text = "Aa",
+                                    text = "Aa ${fp.label}",
                                     fontFamily = fp.displayFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = fp.label,
-                                    fontFamily = fp.labelFamily,
-                                    fontSize = 10.sp,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1
                                 )
                             }
-                        }
+                        )
                     }
                 }
-
                     }
                     }
                 } // end LOOK card
                     // Card 10: Phone controls
                 if (page == PrefPage.PHONE) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                     Column(Modifier.padding(16.dp)) {
@@ -4078,11 +4061,7 @@ fun ConnectedHomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp)
-                        .pressBounce {
-                            autoHoloHud = !autoHoloHud
-                            AgentPrefs.setAutoHoloHudEnabled(context, autoHoloHud)
-                        },
+                        .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -4098,26 +4077,21 @@ fun ConnectedHomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (autoHoloHud) SoftGreen.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            text = if (autoHoloHud) "On" else "Off",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (autoHoloHud) SoftGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
-                    }
+                    Switch(
+                        checked = autoHoloHud,
+                        onCheckedChange = { enabled ->
+                            autoHoloHud = enabled
+                            AgentPrefs.setAutoHoloHudEnabled(context, enabled)
+                        }
+                    )
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp)
-                        .pressBounce { onToggleAutoSkipAds(!autoSkipAds) },
+                        .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -4133,17 +4107,10 @@ fun ConnectedHomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (autoSkipAds) SoftGreen.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            text = if (autoSkipAds) "On" else "Off",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (autoSkipAds) SoftGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
-                    }
+                    Switch(
+                        checked = autoSkipAds,
+                        onCheckedChange = { enabled -> onToggleAutoSkipAds(enabled) }
+                    )
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
@@ -6017,7 +5984,7 @@ fun RestrictedSettingsGuideDialog(
     val context = LocalContext.current
     var showPowerUserTab by remember { mutableStateOf(false) }
     var copiedAdb by remember { mutableStateOf(false) }
-    val adbCmd = "adb install -r -t Infinity-Sky-v4.6.3.apk"
+    val adbCmd = "adb install -r -t Infinity-Sky-v${ai.infinitysky.agent.BuildConfig.VERSION_NAME}.apk"
 
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -6256,6 +6223,7 @@ private fun AssistantThinkingBubble() {
     InfinitySkyThinkingIndicator(label = "Thinking")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DirectChatPanel(
     messages: List<ChatTimelineItem>,
@@ -6536,50 +6504,40 @@ private fun DirectChatPanel(
 
         // SoloDive One-Task Model Picker: pin Qwen / Cloud / AntiGem for the next message only (auto-resets to Auto!)
         val oneTaskModel by ai.infinitysky.agent.control.ExecutionControlGate.oneTaskModel.collectAsState()
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 6.dp),
+                .padding(bottom = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = "Next turn:",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 2.dp)
+                modifier = Modifier.align(Alignment.CenterVertically).padding(end = 2.dp)
             )
             for (opt in ai.infinitysky.agent.control.OneTaskModelOverride.entries) {
                 val active = oneTaskModel == opt
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
-                    border = BorderStroke(
-                        1.dp,
-                        if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                    ),
-                    modifier = Modifier.pressBounce {
+                FilterChip(
+                    selected = active,
+                    onClick = {
                         ai.infinitysky.agent.control.ExecutionControlGate.selectOneTaskModel(opt)
                         if (opt == ai.infinitysky.agent.control.OneTaskModelOverride.QWEN_LOCAL)
                             OnDeviceLiteRtBrain.prepareOffline(appContext)
+                    },
+                    label = {
+                        Text(
+                            text = opt.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
                     }
-                ) {
-                    Text(
-                        text = opt.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                )
             }
         }
 
         val canSend = draftText.isNotBlank()
-        val sendBg by animateColorAsState(
-            targetValue = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-            label = "send_btn_bg"
-        )
         LiquidGlassSurface(
             shape = RoundedCornerShape(30.dp),
             shadowElevation = 10.dp,
@@ -6611,22 +6569,21 @@ private fun DirectChatPanel(
                     ),
                     modifier = Modifier.weight(1f)
                 )
-                Surface(
+                FilledIconButton(
+                    onClick = { if (canSend) onSend(draftText) },
+                    enabled = canSend,
                     shape = CircleShape,
-                    color = sendBg,
-                    shadowElevation = if (canSend) 4.dp else 0.dp,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .pressBounce(enabled = canSend) { onSend(draftText) }
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier.size(46.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = "Send",
-                            tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Send message",
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
             }
         }
