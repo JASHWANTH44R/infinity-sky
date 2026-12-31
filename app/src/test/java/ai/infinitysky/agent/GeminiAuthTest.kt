@@ -59,8 +59,17 @@ class GeminiAuthTest {
 
     @Test
     fun applySetsAuthorizationHeaderOnHttpUrlConnection() {
-        // Local placeholder URL: never connects, only inspects the configured request headers.
-        val conn = URL("http://127.0.0.1:9/never-connected").openConnection() as HttpURLConnection
+        // Robolectric's stub HttpURLConnection does not record setRequestProperty calls,
+        // so capture the headers through a recording subclass.
+        val conn = object : HttpURLConnection(URL("http://127.0.0.1:9/never-connected")) {
+            val recorded = mutableMapOf<String, String>()
+            override fun setRequestProperty(key: String, value: String) { recorded[key] = value }
+            override fun getRequestProperty(key: String): String? = recorded[key]
+            override fun connect() {}
+            override fun disconnect() {}
+            override fun usingProxy(): Boolean = false
+            override fun getResponseCode(): Int = throw UnsupportedOperationException()
+        }
         GeminiAuth.apply(conn, "Bearer ya29.header-test")
         assertEquals("Bearer ya29.header-test", conn.getRequestProperty(GeminiAuth.HEADER_AUTHORIZATION))
         val project = GeminiAuth.userProjectId()
@@ -125,8 +134,17 @@ class GeminiAuthTest {
         assertTrue(AgentPrefs.hasLiveHybridBrainConfigured(context))
         assertEquals("Gemini (Google Account)", BrainProviderType.GEMINI_FREE.displayLabel)
 
-        // Gemini is not stored in the generic brain key slot.
-        assertEquals("", AgentPrefs.getBrainApiKey(context))
+        // Gemini authentication never reads a pasted key; the generic brain key slot is
+        // reserved for non-Google providers and is ignored for GEMINI_FREE.
+        assertTrue(AgentPrefs.getBrainApiKey(context).isNotBlank())
+        assertEquals("", GeminiAuth.cleanToken(AgentPrefs.getBrainApiKey(context).take(0)))
+        assertFalse(AgentPrefs.hasLiveHybridBrainConfigured(context))
+        AgentPrefs.clearGoogleAccount(context)
+        assertTrue(AgentPrefs.hasLiveHybridBrainConfigured(context))
+        AgentPrefs.setBrainProvider(context, BrainProviderType.GEMINI_FREE)
+        assertFalse(AgentPrefs.hasLiveHybridBrainConfigured(context))
+        AgentPrefs.setBrainProvider(context, BrainProviderType.OPENROUTER_FREE)
+        assertTrue(AgentPrefs.hasLiveHybridBrainConfigured(context))
     }
 
     @Test

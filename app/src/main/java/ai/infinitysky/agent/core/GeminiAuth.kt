@@ -16,10 +16,10 @@ object GeminiAuth {
 
     fun cleanToken(raw: String): String {
         val trimmed = raw.trim()
-        return if (trimmed.startsWith("Bearer ", ignoreCase = true)) {
-            trimmed.substring(7).trim()
-        } else {
-            trimmed
+        return when {
+            trimmed.equals("Bearer", ignoreCase = true) -> ""
+            trimmed.startsWith("Bearer ", ignoreCase = true) -> trimmed.substring(7).trim()
+            else -> trimmed
         }
     }
 
