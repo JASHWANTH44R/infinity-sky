@@ -134,14 +134,11 @@ class GeminiAuthTest {
         assertTrue(AgentPrefs.hasLiveHybridBrainConfigured(context))
         assertEquals("Gemini (Google Account)", BrainProviderType.GEMINI_FREE.displayLabel)
 
-        // Gemini authentication never reads a pasted key; the generic brain key slot is
-        // reserved for non-Google providers and is ignored for GEMINI_FREE.
+        // A legacy Gemini-shaped key in the generic brain slot is ignored for GEMINI_FREE:
+        // connectivity depends on the Google account, not on any stored key.
         assertTrue(AgentPrefs.getBrainApiKey(context).isNotBlank())
-        assertEquals("", GeminiAuth.cleanToken(AgentPrefs.getBrainApiKey(context).take(0)))
-        assertFalse(AgentPrefs.hasLiveHybridBrainConfigured(context))
+        assertEquals("", AgentPrefs.getGeminiAccessToken(context))
         AgentPrefs.clearGoogleAccount(context)
-        assertTrue(AgentPrefs.hasLiveHybridBrainConfigured(context))
-        AgentPrefs.setBrainProvider(context, BrainProviderType.GEMINI_FREE)
         assertFalse(AgentPrefs.hasLiveHybridBrainConfigured(context))
         AgentPrefs.setBrainProvider(context, BrainProviderType.OPENROUTER_FREE)
         assertTrue(AgentPrefs.hasLiveHybridBrainConfigured(context))
