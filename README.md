@@ -166,7 +166,18 @@ app/src/sideload/    # Full screen control manifest
 app/src/voiceLite/   # Play Protect-safe voice-only manifest
 app/src/playStore/   # Play Store manifest
 app/src/test/        # 57 JUnit + Robolectric test suites (322 tests)
+blood-prototype/     # Standalone pre-alpha Blood UI proof of concept (see its README)
 ```
+
+### Blood Prototype (Experimental)
+
+[`blood-prototype/`](blood-prototype/README.md) is a standalone, pre-alpha proof of concept written in
+the [Blood](https://github.com/anomalyco/blood) language with the first-party `ui` package. It mirrors
+the Home, Assistant, Chat, Macros and About surfaces, palette and branding for headless validation
+through `blood check`, `blood lint`, `blood test` and `blood build` in
+[`.github/workflows/blood-prototype.yml`](.github/workflows/blood-prototype.yml). It is intentionally
+separate from the production Android app: it has no Android system services, real assistant, microphone,
+model inference or APK output, and its CI workflow does not touch the Android debug/release workflows.
 
 ---
 

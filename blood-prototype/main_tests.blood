@@ -149,6 +149,56 @@ priv fn assert_laid_out(w: ui.Scene<Msg>, id: ui.Id) {
     assert r.w > 0.0 && r.h > 0.0
 }
 
+priv fn pointer_click(mut app: State, mut w: ui.Scene<Msg>, mut sh: ui.Window, id: ui.Id) -> bool {
+    let .Some(r) = w.rect_of(id) else { return false }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    w.input_with(mut app, .Down { x, y }, draw, on)
+    w.input_with(mut app, .Up { x, y }, draw, on)
+    frame(mut app, mut w, mut sh)
+    true
+}
+
+priv fn send_text(mut app: State, mut w: ui.Scene<Msg>, mut sh: ui.Window, text: str) {
+    ui.dispatch_with(mut w, mut app, .SetDraft(text.clone()), draw, on)
+    ui.dispatch_with(mut w, mut app, .SendDraft, draw, on)
+    frame(mut app, mut w, mut sh)
+}
+
+priv fn u8_near(a: u8, b: u8, tol: u8) -> bool {
+    let d = if a >= b { a - b } else { b - a }
+    d <= tol
+}
+
+priv fn fill_near_rgb(fill: [f32; 4], r: u8, g: u8, b: u8) -> bool {
+    u8_near(ui.linear_to_srgb_u8(fill[0]), r, 2u8)
+        && u8_near(ui.linear_to_srgb_u8(fill[1]), g, 2u8)
+        && u8_near(ui.linear_to_srgb_u8(fill[2]), b, 2u8)
+        && fill[3] > 0.99
+}
+
+priv fn quad_fill_at(fb: ui.engine.FrameBuffers, at: ui.Rect) -> Option<[f32; 4]> {
+    for q in fb.quads {
+        let r = std.simd.f32x4.to_array(q.rect)
+        if (r[0] - at.x).abs() < 0.5 && (r[1] - at.y).abs() < 0.5 && (r[2] - at.w).abs() < 0.5 && (r[3] - at.h).abs() < 0.5 {
+            let f = std.simd.f16x4.to_array(q.fill)
+            let fa = f[3].to_f32()
+            if fa > 0.0 {
+                return .Some([f[0].to_f32(), f[1].to_f32(), f[2].to_f32(), fa])
+            }
+        }
+    }
+    .None
+}
+
+priv fn about_id(key: str) -> ui.Id {
+    content_id().child("about").child(key)
+}
+
+priv fn macro_summary_id(i: u64) -> ui.Id {
+    content_id().child("macros").child("macro-summary").child("sum-${i}").child("v")
+}
+
 // ---------------------------------------------------------------------------
 // Shell / navigation
 // ---------------------------------------------------------------------------
@@ -492,5 +542,213 @@ test "macro deck reducer handles initially disabled routines by dispatch" {
         assert !app.macro_enabled[2u64]
         assert !app.macro_running[2u64]
         assert app.notice.contains("disabled and stopped")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// About, rendering and input coverage
+// ---------------------------------------------------------------------------
+
+test "about screen preserves Infinity Sky branding, credits and disclaimer" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-about"))
+        assert app.tab == 4u64
+        assert_laid_out(w, about_hero_id())
+
+        assert w.a11y.speak(about_id("about-hero").child("name")).contains("Infinity Sky")
+        assert w.a11y.speak(about_id("about-hero").child("tagline")).contains("Innovation Beyond Limits")
+        assert w.a11y.speak(about_id("about-hero").child("desc")).contains("independently developed")
+        assert w.a11y.speak(about_id("about-people").child("about-creator").child("name")).contains("Arepally Jashwanth")
+        assert w.a11y.speak(about_id("about-people").child("about-creator").child("role")).contains("Developer & Creator")
+        assert w.a11y.speak(about_id("about-people").child("about-creator").child("note")).contains("Independent Project")
+        assert w.a11y.speak(about_id("about-people").child("about-inspiration").child("name")).contains("OpenAI SkyDive")
+        assert w.a11y.speak(about_id("about-people").child("about-inspiration").child("credits")).contains("Inspired by the concepts")
+
+        // Scroll to the lower cards before checking them.
+        send_input(mut app, mut w, mut sh, .Wheel { x: 700.0, y: 420.0, dy: 1200.0 })
+
+        assert w.a11y.speak(about_id("about-links").child("link-github").child("v")).contains("github.com/AREPALLYJASHWANTH")
+        assert w.a11y.speak(about_id("about-links").child("link-repo").child("v")).contains("github.com/JASHWANTH44R/infinity-sky")
+        assert w.a11y.speak(about_id("about-links").child("link-youtube").child("v")).contains("InfinityCodeLabOfficial")
+        assert w.a11y.speak(about_id("about-disclaimer").child("body")).contains("not affiliated")
+        assert w.a11y.speak(about_id("about-prototype").child("f0").child("txt")).contains("infinity_sky_blood")
+        assert w.a11y.speak(about_id("about-prototype").child("f2").child("txt")).contains("Kotlin + Jetpack Compose")
+        assert w.a11y.speak(about_id("about-copy")).contains("2026 Infinity Sky")
+        assert w.a11y.speak(about_id("about-copy")).contains("All Rights Reserved")
+    }
+}
+
+test "palette reaches rendered framebuffer quads in dark and light modes" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        let full = ui.Rect.new(0.0, 0.0, W.to_f32(), H.to_f32())
+        let side = ui.Rect.new(0.0, 0.0, 232.0, H.to_f32())
+
+        let .Some(bg_dark) = quad_fill_at(sh.core.fb, full) else { assert false; return }
+        assert fill_near_rgb(bg_dark, 7u8, 11u8, 20u8)
+        let .Some(side_dark) = quad_fill_at(sh.core.fb, side) else { assert false; return }
+        assert fill_near_rgb(side_dark, 16u8, 24u8, 39u8)
+
+        let .Some(btn_r_dark) = w.rect_of(home_action_id("open-assistant")) else { assert false; return }
+        let .Some(btn_dark) = quad_fill_at(sh.core.fb, btn_r_dark) else { assert false; return }
+        assert fill_near_rgb(btn_dark, 96u8, 165u8, 250u8)
+
+        tap(mut app, mut w, mut sh, theme_switch_id())
+        assert !app.dark
+
+        let .Some(bg_light) = quad_fill_at(sh.core.fb, full) else { assert false; return }
+        assert fill_near_rgb(bg_light, 245u8, 247u8, 251u8)
+        let .Some(side_light) = quad_fill_at(sh.core.fb, side) else { assert false; return }
+        assert fill_near_rgb(side_light, 255u8, 255u8, 255u8)
+
+        let .Some(btn_r_light) = w.rect_of(home_action_id("open-assistant")) else { assert false; return }
+        let .Some(btn_light) = quad_fill_at(sh.core.fb, btn_r_light) else { assert false; return }
+        assert fill_near_rgb(btn_light, 0u8, 113u8, 227u8)
+    }
+}
+
+test "pointer clicks and mouse wheel scrolling drive hit-tested controls" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+
+        // Pointer (Down/Up) hit-testing on a sidebar destination.
+        assert pointer_click(mut app, mut w, mut sh, nav_id("nav-assistant"))
+        assert app.tab == 1u64
+        assert_laid_out(w, listen_id())
+
+        // Pointer clicks drive the listening button, the voice switch and the theme switch.
+        assert pointer_click(mut app, mut w, mut sh, listen_id())
+        assert app.listening
+        assert_laid_out(w, ui.key("root").child("main").child("notice"))
+        assert pointer_click(mut app, mut w, mut sh, voice_switch_id())
+        assert !app.voice
+        assert !w.a11y.speak(voice_switch_id()).contains("checked")
+
+        assert pointer_click(mut app, mut w, mut sh, nav_id("nav-home"))
+        assert app.tab == 0u64
+        assert pointer_click(mut app, mut w, mut sh, theme_switch_id())
+        assert !app.dark
+
+        // Scroll the macro deck with wheel input, then pointer-click the last routine.
+        assert pointer_click(mut app, mut w, mut sh, nav_id("nav-macros"))
+        assert app.tab == 3u64
+        assert !app.macro_enabled[3u64]
+        let .Some(before) = w.rect_of(content_id()) else { assert false; return }
+        for _ in 0..3u64 {
+            send_input(mut app, mut w, mut sh, .Wheel { x: 700.0, y: 420.0, dy: 900.0 })
+        }
+        let .Some(after) = w.rect_of(content_id()) else { assert false; return }
+        assert before.y - after.y > 100.0
+
+        let .Some(hdr) = w.rect_of(ui.key("root").child("main").child("header")) else { assert false; return }
+        let .Some(ftr) = w.rect_of(ui.key("root").child("main").child("footer")) else { assert false; return }
+
+        let .Some(sw_r) = w.rect_of(macro_switch_id(3u64)) else { assert false; return }
+        assert sw_r.y + sw_r.h * 0.5 > hdr.y + hdr.h && sw_r.y + sw_r.h * 0.5 < ftr.y
+        assert pointer_click(mut app, mut w, mut sh, macro_switch_id(3u64))
+        assert app.macro_enabled[3u64]
+        assert app.notice.contains("Commute Companion enabled")
+        assert w.a11y.speak(macro_summary_id(1u64)).contains("03")
+
+        // The notice bar shrinks the viewport, so scroll again before clicking Run.
+        for _ in 0..3u64 {
+            send_input(mut app, mut w, mut sh, .Wheel { x: 700.0, y: 420.0, dy: 900.0 })
+        }
+        let .Some(run_r) = w.rect_of(macro_run_id(3u64)) else { assert false; return }
+        let .Some(notice_r) = w.rect_of(ui.key("root").child("main").child("notice")) else { assert false; return }
+        assert run_r.y + run_r.h * 0.5 > notice_r.y + notice_r.h && run_r.y + run_r.h * 0.5 < ftr.y
+        assert pointer_click(mut app, mut w, mut sh, macro_run_id(3u64))
+        assert app.macro_running[3u64]
+        assert app.notice.contains("Commute Companion is running")
+        assert w.a11y.speak(macro_summary_id(2u64)).contains("01")
+
+        // Disabling a running routine via pointer stops it immediately.
+        for _ in 0..3u64 {
+            send_input(mut app, mut w, mut sh, .Wheel { x: 700.0, y: 420.0, dy: 900.0 })
+        }
+        let .Some(sw2_r) = w.rect_of(macro_switch_id(3u64)) else { assert false; return }
+        let .Some(notice2_r) = w.rect_of(ui.key("root").child("main").child("notice")) else { assert false; return }
+        assert sw2_r.y + sw2_r.h * 0.5 > notice2_r.y + notice2_r.h && sw2_r.y + sw2_r.h * 0.5 < ftr.y
+        assert pointer_click(mut app, mut w, mut sh, macro_switch_id(3u64))
+        assert !app.macro_enabled[3u64]
+        assert !app.macro_running[3u64]
+        assert app.notice.contains("disabled and stopped")
+        assert w.a11y.speak(macro_summary_id(1u64)).contains("02")
+        assert w.a11y.speak(macro_summary_id(2u64)).contains("00")
+    }
+}
+
+test "keyword replies and quick prompt mapping append the right exchanges" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+
+        // Leading/trailing whitespace is trimmed before appending.
+        send_text(mut app, mut w, mut sh, "  Can the android device be controlled?  ")
+        assert app.tab == 2u64
+        assert app.chat_text.len() == 6u64
+        assert app.chat_text[4u64] == "Can the android device be controlled?"
+        assert app.chat_user[4u64]
+        assert !app.chat_user[5u64]
+        assert app.chat_text[5u64].contains("Android system services")
+
+        send_text(mut app, mut w, mut sh, "Run a macro for focus")
+        assert app.chat_text.len() == 8u64
+        assert app.chat_text[7u64].contains("Macros tab")
+
+        send_text(mut app, mut w, mut sh, "Turn on voice listen mode")
+        assert app.chat_text.len() == 10u64
+        assert app.chat_text[9u64].contains("microphone is opened")
+
+        send_text(mut app, mut w, mut sh, "Tell me something else")
+        assert app.chat_text.len() == 12u64
+        assert app.chat_text[11u64].contains("canned response")
+
+        ui.dispatch_with(mut w, mut app, .QuickPrompt(1u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert app.chat_text.len() == 14u64
+        assert app.chat_text[12u64] == "Draft a friendly follow-up to my last meeting."
+        assert app.chat_text[13u64].contains("canned response")
+
+        ui.dispatch_with(mut w, mut app, .QuickPrompt(2u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert app.chat_text.len() == 16u64
+        assert app.chat_text[14u64] == "Plan a 45-minute focus block this afternoon."
+        assert app.chat_text[15u64].contains("Macros tab")
+    }
+}
+
+test "out-of-range actions and unknown prompts are rejected without side effects" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        let chat_len = app.chat_text.len()
+
+        ui.dispatch_with(mut w, mut app, .SelectTab(9u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert app.tab == 0u64
+
+        ui.dispatch_with(mut w, mut app, .QuickPrompt(7u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert app.tab == 0u64
+        assert app.chat_text.len() == chat_len
+        assert app.notice.contains("Unknown quick prompt")
+        assert_laid_out(w, notice_dismiss_id())
+
+        ui.dispatch_with(mut w, mut app, .ClearNotice, draw, on)
+        frame(mut app, mut w, mut sh)
+        assert app.notice == ""
+
+        ui.dispatch_with(mut w, mut app, .ToggleMacro(99u64), draw, on)
+        ui.dispatch_with(mut w, mut app, .RunMacro(99u64), draw, on)
+        ui.dispatch_with(mut w, mut app, .StopMacro(99u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert app.notice == ""
+        assert app.macro_enabled.len() == 4u64
+        assert app.macro_running.len() == 4u64
+
+        ui.dispatch_with(mut w, mut app, .StopMacro(1u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert !app.macro_running[1u64]
+        assert app.notice.contains("is not running")
     }
 }

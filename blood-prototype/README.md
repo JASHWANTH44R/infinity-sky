@@ -42,7 +42,7 @@ blood-prototype/
 ├── package.blood     # standalone manifest: infinity_sky_blood, toolchain 0.0.28, ui dependency
 ├── package.lock      # pins ui and its transitive Blood packages to the v0.0.28 revision
 ├── main.blood        # State, Msg, draw, on and main (infinity_sky.main)
-└── main_tests.blood  # 15 headless interaction tests (ui.Scene + ui.Window.headless)
+└── main_tests.blood  # 20 headless interaction tests (ui.Scene + ui.Window.headless)
 ```
 
 - Package name: `infinity_sky_blood`
@@ -78,7 +78,7 @@ blood pkg lock
 blood pkg fetch
 blood check
 blood lint .
-blood test                            # 15 tests, no native window required
+blood test                            # 20 tests, no native window required
 blood build infinity_sky.main -o /tmp/infinity-sky-blood
 ```
 
@@ -89,7 +89,7 @@ changes. `blood` resolves the `ui` dependency and its transitive packages from t
 ## Tests
 
 `main_tests.blood` drives the real `draw` / `on` pair through `ui.Scene`, `ui.Window.headless(.Dark)`
-and `ui.OutlineText` with instant motion. The 15 tests cover:
+and `ui.OutlineText` with instant motion. The 20 tests cover:
 
 1. Initial shell, five navigation targets, seeded state and accessibility labels
 2. Sidebar navigation and selected-state semantics
@@ -106,6 +106,11 @@ and `ui.OutlineText` with instant motion. The 15 tests cover:
 13. Listening and voice-reply switches update state and notices
 14. Macro run, duplicate run, stop, toggle, disabled rejection and stop-on-disable
 15. Macro reducer edge cases via `ui.dispatch_with` (initially disabled routine)
+16. About screen branding, creator, inspiration, links, disclaimer and copyright text in the a11y tree
+17. Palette reaches encoded framebuffer quads in both dark and light modes (background, sidebar, primary button)
+18. Real pointer `Down`/`Up` clicks and wheel scrolling through hit-tested controls, including scrolled macro 3 and live summary counters
+19. Keyword reply branches (Android, macro, voice, fallback), whitespace trimming and quick prompt mappings 1 and 2
+20. Out-of-range tab, prompt and macro actions are rejected without side effects
 
 ## CI
 
