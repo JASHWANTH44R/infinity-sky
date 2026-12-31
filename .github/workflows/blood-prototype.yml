@@ -73,10 +73,10 @@ jobs:
           echo "$tools_dir" >> "$GITHUB_PATH"
           echo "BLOOD_STD_STORE=$tools_dir/std-store" >> "$GITHUB_ENV"
 
-      - name: Install pinned wgpu-native v29 and configure Clang wrapper
+      - name: Install pinned wgpu-native v29 into /usr/local
         run: |
           set -euo pipefail
-          wgpu_dir="$RUNNER_TEMP/wgpu-native"
+          wgpu_dir="$RUNNER_TEMP/wgpu-native-stage"
           wgpu_zip="$RUNNER_TEMP/wgpu-native.zip"
           rm -rf "$wgpu_dir" "$wgpu_zip"
           curl -fsSL --retry 5 --retry-delay 3 -o "$wgpu_zip" "$WGPU_URL"
@@ -86,12 +86,14 @@ jobs:
           test -f "$wgpu_dir/include/webgpu/webgpu.h"
           test -f "$wgpu_dir/include/webgpu/wgpu.h"
           test -f "$wgpu_dir/lib/libwgpu_native.so"
-          cat > "$RUNNER_TEMP/wgpu-clang" <<EOF
-          #!/bin/sh
-          exec /usr/bin/clang-20 -DUI_LINUX_HAS_WGPU=1 -I"$wgpu_dir/include" -L"$wgpu_dir/lib" -Wl,-rpath,"$wgpu_dir/lib" "\$@"
-          EOF
-          chmod +x "$RUNNER_TEMP/wgpu-clang"
-          "$RUNNER_TEMP/wgpu-clang" --version | head -1
+          # `ui`'s Linux manifest searches /usr/local/include and /usr/local/lib, and Blood's
+          # external-package confinement only permits system header roots, so install there.
+          sudo mkdir -p /usr/local/include/webgpu /usr/local/lib
+          sudo cp -r "$wgpu_dir/include/webgpu/." /usr/local/include/webgpu/
+          sudo install -m 0755 "$wgpu_dir/lib/libwgpu_native.so" /usr/local/lib/libwgpu_native.so
+          sudo ldconfig
+          test -f /usr/local/include/webgpu/webgpu.h
+          test -f /usr/local/lib/libwgpu_native.so
 
       - name: Lock and fetch package dependencies
         working-directory: blood-prototype
@@ -125,9 +127,6 @@ jobs:
       - name: Blood build entry binary
         if: always()
         working-directory: blood-prototype
-        env:
-          # The wrapper adds wgpu-native headers, library path and rpath; the renderer is built in.
-          BLOOD_CC: ${{ runner.temp }}/wgpu-clang
         run: |
           set -o pipefail
           blood build infinity_sky.main -o "$RUNNER_TEMP/infinity-sky-blood" 2>&1 | tee "$RUNNER_TEMP/blood-build.log"

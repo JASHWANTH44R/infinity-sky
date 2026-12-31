@@ -85,16 +85,14 @@ blood build infinity_sky.main -o /tmp/infinity-sky-blood
 
 ### Real Vulkan render
 
-To build the `ui` Linux shell with the renderer, unpack the pinned
+To build the `ui` Linux shell with the renderer, install the pinned
 [`wgpu-native` v29.0.0.0 Linux release](https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.0.0/wgpu-linux-x86_64-release.zip)
-(sha256 `cf614af80f23c6364a13f6569e7ae4ca7367ebf6062e3d3d6e80e205264636b4`) to a prefix, point
-`BLOOD_CC` at a `wgpu-clang` wrapper as described in `pkg/ui/README.md`, and build:
-
-```sh
-#!/bin/sh
-prefix="/path/to/wgpu-native"
-exec clang-20 -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" "$@"
-```
+(sha256 `cf614af80f23c6364a13f6569e7ae4ca7367ebf6062e3d3d6e80e205264636b4`) into `/usr/local`:
+copy `include/webgpu/` to `/usr/local/include/webgpu/` and `lib/libwgpu_native.so` to
+`/usr/local/lib/`, then run `ldconfig`. `ui`'s Linux manifest already searches those directories (and
+Blood's external-package confinement only allows system header roots, so a custom `BLOOD_CC` wrapper
+with a private prefix is rejected for registry dependencies). `ui_linux.h` enables
+`UI_LINUX_HAS_WGPU` automatically when the headers are present.
 
 With a Vulkan driver (Mesa lavapipe works without a display) and DejaVu fonts installed, the built
 binary writes a real rendered screenshot and exits:
