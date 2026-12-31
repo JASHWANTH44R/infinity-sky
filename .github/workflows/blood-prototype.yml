@@ -25,6 +25,9 @@ env:
   BLOOD_TOOLCHAIN_AUTO: "0"
   # Keep the clang that `ui` supports on Linux (the runner image's default clang is 18).
   BLOOD_CC: clang-20
+  # Pinned wgpu-native v29 lets the built entry binary render through real Vulkan (lavapipe in CI).
+  WGPU_URL: https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.0.0/wgpu-linux-x86_64-release.zip
+  WGPU_SHA256: cf614af80f23c6364a13f6569e7ae4ca7367ebf6062e3d3d6e80e205264636b4
 
 jobs:
   blood-prototype:
@@ -35,11 +38,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Clang 20 and Linux desktop development headers
+      - name: Install Clang 20, Linux desktop headers, software Vulkan and fonts
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg
+          sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg unzip libvulkan1 mesa-vulkan-drivers fonts-dejavu-core
           curl -fsSL --retry 5 --retry-delay 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
             | sudo gpg --dearmor --yes -o /etc/apt/trusted.gpg.d/llvm-snapshot.gpg
           echo "deb [signed-by=/etc/apt/trusted.gpg.d/llvm-snapshot.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-20 main" \
@@ -69,6 +72,26 @@ jobs:
           "$tools_dir/blood" --version
           echo "$tools_dir" >> "$GITHUB_PATH"
           echo "BLOOD_STD_STORE=$tools_dir/std-store" >> "$GITHUB_ENV"
+
+      - name: Install pinned wgpu-native v29 and configure Clang wrapper
+        run: |
+          set -euo pipefail
+          wgpu_dir="$RUNNER_TEMP/wgpu-native"
+          wgpu_zip="$RUNNER_TEMP/wgpu-native.zip"
+          rm -rf "$wgpu_dir" "$wgpu_zip"
+          curl -fsSL --retry 5 --retry-delay 3 -o "$wgpu_zip" "$WGPU_URL"
+          echo "${WGPU_SHA256}  ${wgpu_zip}" | sha256sum -c -
+          mkdir -p "$wgpu_dir"
+          unzip -q "$wgpu_zip" -d "$wgpu_dir"
+          test -f "$wgpu_dir/include/webgpu/webgpu.h"
+          test -f "$wgpu_dir/include/webgpu/wgpu.h"
+          test -f "$wgpu_dir/lib/libwgpu_native.so"
+          cat > "$RUNNER_TEMP/wgpu-clang" <<EOF
+          #!/bin/sh
+          exec /usr/bin/clang-20 -DUI_LINUX_HAS_WGPU=1 -I"$wgpu_dir/include" -L"$wgpu_dir/lib" -Wl,-rpath,"$wgpu_dir/lib" "\$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/wgpu-clang"
+          "$RUNNER_TEMP/wgpu-clang" --version | head -1
 
       - name: Lock and fetch package dependencies
         working-directory: blood-prototype
@@ -102,12 +125,91 @@ jobs:
       - name: Blood build entry binary
         if: always()
         working-directory: blood-prototype
+        env:
+          # The wrapper adds wgpu-native headers, library path and rpath; the renderer is built in.
+          BLOOD_CC: ${{ runner.temp }}/wgpu-clang
         run: |
           set -o pipefail
           blood build infinity_sky.main -o "$RUNNER_TEMP/infinity-sky-blood" 2>&1 | tee "$RUNNER_TEMP/blood-build.log"
           ls -l "$RUNNER_TEMP/infinity-sky-blood"
 
-      - name: Upload package.lock and Blood logs
+      - name: Render headless screenshot through real Vulkan (lavapipe)
+        if: always()
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/infinity-sky-blood"
+          png="$RUNNER_TEMP/blood-home-dark.png"
+          log="$RUNNER_TEMP/blood-render.log"
+          rm -f "$png"
+          if [ ! -x "$bin" ]; then
+            echo "skipped: entry binary was not built" | tee "$log"
+            exit 0
+          fi
+          icd="$(ls /usr/share/vulkan/icd.d/lvp_icd_x86_64.json /usr/share/vulkan/icd.d/lvp_icd.json 2>/dev/null | head -n 1 || true)"
+          if [ -n "$icd" ]; then
+            export VK_ICD_FILENAMES="$icd"
+            export VK_DRIVER_FILES="$icd"
+          fi
+          set -o pipefail
+          "$bin" --headless-render "$png" --frames 6 2>&1 | tee "$log"
+          test -s "$png"
+          file "$png"
+          python3 - "$png" <<'PY'
+          import struct, sys, zlib
+
+          path = sys.argv[1]
+          data = open(path, "rb").read()
+          assert data[:8] == b"\x89PNG\r\n\x1a\n", "bad PNG signature"
+          pos, idat, ihdr = 8, bytearray(), None
+          while pos + 8 <= len(data):
+              ln, typ = struct.unpack(">I4s", data[pos:pos + 8])
+              chunk = data[pos + 8:pos + 8 + ln]
+              pos += 12 + ln
+              if typ == b"IHDR":
+                  ihdr = struct.unpack(">IIBBBBB", chunk)
+              elif typ == b"IDAT":
+                  idat += chunk
+              elif typ == b"IEND":
+                  break
+          assert ihdr is not None, "missing IHDR"
+          w, h, depth, ctype, comp, filt, interlace = ihdr
+          assert (depth, ctype, comp, filt, interlace) == (8, 6, 0, 0, 0), ihdr
+          raw = zlib.decompress(bytes(idat))
+          stride = w * 4
+          assert len(raw) == h * (stride + 1), "unexpected scanline size"
+          prev = bytearray(stride)
+          rows = {}
+          for y in range(h):
+              off = y * (stride + 1)
+              ft = raw[off]
+              line = bytearray(raw[off + 1:off + 1 + stride])
+              if ft == 1:
+                  for i in range(4, stride):
+                      line[i] = (line[i] + line[i - 4]) & 255
+              elif ft == 2:
+                  for i in range(stride):
+                      line[i] = (line[i] + prev[i]) & 255
+              elif ft != 0:
+                  raise AssertionError(f"unsupported PNG filter {ft} on row {y}")
+              if y in (0, h - 1):
+                  rows[y] = bytes(line)
+              prev = line
+
+          def px(y, x):
+              row = rows[y]
+              return tuple(row[x * 4:x * 4 + 4])
+
+          def near(got, want, tol=3):
+              return all(abs(g - v) <= tol for g, v in zip(got, want))
+
+          print(f"PNG {w}x{h} RGBA8, top-left={px(0, 8)[:3]}, bottom-right={px(h - 1, w - 8)[:3]}")
+          assert (w, h) == (2080, 1440), (w, h)
+          assert near(px(0, 8)[:3], (16, 24, 39)), "sidebar surface colour mismatch"
+          assert near(px(h - 1, w - 8)[:3], (7, 11, 20)), "main background colour mismatch"
+          print("ok: rendered PNG matches dark sidebar surface and main background palette")
+          PY
+
+      - name: Upload package.lock, logs and rendered PNG
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -115,5 +217,6 @@ jobs:
           path: |
             blood-prototype/package.lock
             ${{ runner.temp }}/blood-*.log
+            ${{ runner.temp }}/blood-home-dark.png
           if-no-files-found: ignore
           retention-days: 14

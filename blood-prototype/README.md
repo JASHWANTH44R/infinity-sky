@@ -31,9 +31,10 @@ Nothing is a screenshot or a mocked frame.
 - Network calls or model inference; replies are canned strings selected from keywords.
 - A chat transcript with full multi-line editing or persisted history; all state is in memory.
 
-Opening a native window also requires a Linux desktop stack the CI does not install (`wgpu-native` v29,
-a Vulkan driver and the Wayland/XCB/FreeType/HarfBuzz/Fontconfig runtime libraries). Without a renderer,
-`ui.run` returns `2`; the headless test suite still runs.
+Opening a native window requires a Linux desktop stack (`wgpu-native` v29, a Vulkan driver and the
+Wayland/XCB/FreeType/HarfBuzz/Fontconfig runtime libraries); CI installs it and produces a real
+Vulkan-rendered headless screenshot with Mesa lavapipe. Without a renderer, `ui.run` returns `2`; the
+headless test suite still runs.
 
 ## Package layout
 
@@ -82,6 +83,31 @@ blood test                            # 20 tests, no native window required
 blood build infinity_sky.main -o /tmp/infinity-sky-blood
 ```
 
+### Real Vulkan render
+
+To build the `ui` Linux shell with the renderer, unpack the pinned
+[`wgpu-native` v29.0.0.0 Linux release](https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.0.0/wgpu-linux-x86_64-release.zip)
+(sha256 `cf614af80f23c6364a13f6569e7ae4ca7367ebf6062e3d3d6e80e205264636b4`) to a prefix, point
+`BLOOD_CC` at a `wgpu-clang` wrapper as described in `pkg/ui/README.md`, and build:
+
+```sh
+#!/bin/sh
+prefix="/path/to/wgpu-native"
+exec clang-20 -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" "$@"
+```
+
+With a Vulkan driver (Mesa lavapipe works without a display) and DejaVu fonts installed, the built
+binary writes a real rendered screenshot and exits:
+
+```sh
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd_x86_64.json \
+  /tmp/infinity-sky-blood --headless-render /tmp/blood-home-dark.png --frames 6
+```
+
+CI runs exactly this, checks that the PNG is 2080×1440 RGBA8 and that the rendered top-left sidebar
+pixel and bottom-right main background pixel match the dark palette, and uploads the PNG as an
+artifact. The window is 1040×720 pt rendered at 2× scale; fonts come from Fontconfig (`sans-serif`).
+
 `package.lock` is committed and only needs regenerating with `blood pkg lock` if the dependency graph
 changes. `blood` resolves the `ui` dependency and its transitive packages from the `v0.0.28` tag of
 `anomalyco/blood`.
@@ -116,10 +142,12 @@ and `ui.OutlineText` with instant motion. The 20 tests cover:
 
 [`.github/workflows/blood-prototype.yml`](../.github/workflows/blood-prototype.yml) runs on pushes and
 pull requests that touch `blood-prototype/**` or the workflow file, plus manual dispatch. It installs
-Clang 20 + desktop headers, unpacks the pinned Blood archive (SHA-256 verified), runs
-`blood pkg lock`, `blood pkg fetch`, `blood check`, `blood lint .`, `blood test` and
-`blood build infinity_sky.main`, and uploads `package.lock` plus per-step logs as an artifact (even on
-failure). The workflow never modifies or replaces the Android APK workflows.
+Clang 20, desktop headers, Mesa lavapipe (software Vulkan) and DejaVu fonts, unpacks the pinned Blood
+archive and the pinned `wgpu-native` release (both SHA-256 verified), runs `blood pkg lock`,
+`blood pkg fetch`, `blood check`, `blood lint .`, `blood test`, builds the entry binary with the
+renderer, renders and pixel-checks `blood-home-dark.png` through real Vulkan, and uploads `package.lock`,
+per-step logs and the PNG as an artifact (even on failure). The workflow never modifies or replaces the
+Android APK workflows.
 
 ## Relation to the Android app
 
