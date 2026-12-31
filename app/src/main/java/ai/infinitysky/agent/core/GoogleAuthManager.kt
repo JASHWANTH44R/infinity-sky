@@ -469,7 +469,7 @@ object GoogleAuthManager {
                     withTimeoutOrNull(4_000L) {
                         runCatching {
                             client.revokeAccess(
-                                RevokeAccessRequest.Builder()
+                                RevokeAccessRequest.builder()
                                     .setAccount(Account(email, "com.google"))
                                     .setScopes(GOOGLE_SCOPES)
                                     .build()
@@ -480,7 +480,7 @@ object GoogleAuthManager {
                 if (token.isNotBlank()) {
                     withTimeoutOrNull(3_000L) {
                         runCatching {
-                            client.clearToken(ClearTokenRequest.Builder().setToken(token).build()).awaitTask()
+                            client.clearToken(ClearTokenRequest.builder().setToken(token).build()).awaitTask()
                         }
                     }
                 }
