@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026–36)-3DDC84?logo=android&logoColor=white)](#build-from-source)
 [![Version](https://img.shields.io/badge/Release-v4.6.5%20(build%2072)-8B5CF6)](#release-notes)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-322%2F322%20passed-16A34A)](#verification)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-342%2F342%20passed-16A34A)](#verification)
 
 Kotlin + Jetpack Compose native Android assistant (`ai.infinitysky.agent`) combining **real-time Gemini Live duplex voice**, **6 Blender Cycles 3D companions**, **universal zero-hardcoding voice screen control**, **on-device OCR/segmentation & LiteRT-LM support**, **SQLite WAL memory**, and a **local loopback MCP bridge**.
 
@@ -165,7 +165,7 @@ app/src/main/assets/ # 6x Blender 3D companions (loops + 512x512 HD stills), fon
 app/src/sideload/    # Full screen control manifest
 app/src/voiceLite/   # Play Protect-safe voice-only manifest
 app/src/playStore/   # Play Store manifest
-app/src/test/        # 57 JUnit + Robolectric test suites (322 tests)
+app/src/test/        # 59 JUnit + Robolectric test suites (342 tests)
 blood-prototype/     # Standalone pre-alpha Blood UI proof of concept (see its README)
 ```
 
@@ -214,14 +214,13 @@ See [`RELEASE-4.6.3.md`](RELEASE-4.6.3.md) for full release notes and SHA-256 ch
 
 ## Verification
 
-Latest build (`./gradlew testSideloadDebugUnitTest testSideloadReleaseUnitTest assembleSideloadRelease`):
-- `testSideloadDebugUnitTest`: **57 suites, 322 tests, 0 failures, 0 errors, 0 skipped**
-- `testSideloadReleaseUnitTest`: **57 suites, 322 tests, 0 failures, 0 errors, 0 skipped**
-- `lintVitalSideloadRelease` + `minifySideloadReleaseWithR8` + `assembleSideloadRelease`: **BUILD SUCCESSFUL**
-- `zipalign -c -P 16 -v 4 Infinity-Sky-v4.6.5.apk`: **Verification successful** (all 4 ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`)
-- `apksigner`: Valid v2 signature (built with local Android debug certificate; `testOnly` and `debuggable` are not set).
+Latest GitHub Actions verification on `v4.6.5` (`5e4e5c8`):
+- `Build Infinity Sky Android Debug APK`: `testSideloadDebugUnitTest` — **59 test classes, 342 tests, 0 failures, 0 ignored**; debug APK build **BUILD SUCCESSFUL**.
+- `Infinity Sky Release APK` (tag `v4.6.5`): `assembleSideloadRelease` + `assembleVoiceLiteRelease` with R8 minify/resource shrinking **BUILD SUCCESSFUL**; `zipalign -c -P 16 -v 4 Infinity-Sky-v4.6.5.apk` (all 4 ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) and `apksigner` v2 verification **passed** for both APKs.
+- `Blood Prototype CI`: `blood check`, **0 lint findings**, **20/20 tests**, entry build and real Vulkan-rendered PNG verification **success**.
+- Both release APKs are attached to the [v4.6.5 GitHub Release](https://github.com/JASHWANTH44R/infinity-sky/releases/tag/v4.6.5); signing uses the debug-certificate v2 fallback (`testOnly` and `debuggable` are not set). See [`RELEASE-4.6.5.md`](RELEASE-4.6.5.md) for checksums and run links.
 
-> **Note:** Tested via JUnit/Robolectric unit tests and static APK verification (`aapt2`, `zipalign`, `apksigner`). Not yet live-tested across physical Android 15/16 devices from every OEM.
+> **Note:** Tested via JUnit/Robolectric unit tests and static APK verification (`zipalign`, `apksigner`). Not yet live-tested across physical Android 15/16 devices from every OEM.
 
 ---
 
