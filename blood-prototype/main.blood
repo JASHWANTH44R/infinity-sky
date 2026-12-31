@@ -1,0 +1,1002 @@
+/// Standalone Blood proof of concept for Infinity Sky.
+///
+/// This is an independent desktop sketch that mirrors the Android app's core product
+/// surfaces (Home, Assistant, Chat, Macros, About) in pure Blood + `pkg/ui`. It does not
+/// call Android APIs, run a language model, open a microphone, or automate a device.
+namespace infinity_sky
+
+pub const W: u64 = 1040u64
+pub const H: u64 = 720u64
+priv const SIDEBAR_W: f32 = 232.0
+
+@derive(Eq, Show)
+pub enum Msg {
+    SelectTab(u64)
+    ToggleTheme
+    ToggleListening
+    ToggleVoiceReplies
+    SetDraft(str)
+    SendDraft
+    QuickPrompt(u64)
+    ClearChat
+    RestoreChat
+    ToggleMacro(u64)
+    RunMacro(u64)
+    StopMacro(u64)
+    ClearNotice
+}
+
+struct State {
+    dark: bool = true
+    tab: u64 = 0u64
+    listening: bool = false
+    voice: bool = true
+    draft: str = ""
+    notice: str = ""
+    chat_user: Vec<bool> = []
+    chat_text: Vec<str> = []
+    macro_names: Vec<str> = []
+    macro_details: Vec<str> = []
+    macro_enabled: Vec<bool> = []
+    macro_running: Vec<bool> = []
+}
+
+priv fn palette(dark: bool) -> ui.Theme {
+    if dark {
+        ui.Theme {
+            bg: ui.Color.from_rgb(0x070B14u32, 1.0)
+            surface: ui.Color.from_rgb(0x101827u32, 1.0)
+            border: ui.Color.from_rgb(0x22314Au32, 1.0)
+            text: ui.Color.from_rgb(0xF4F8FFu32, 1.0)
+            muted: ui.Color.from_rgb(0x9FB0C9u32, 1.0)
+            subtle: ui.Color.from_rgb(0x687A94u32, 1.0)
+            accent: ui.Color.from_rgb(0x60A5FAu32, 1.0)
+        }
+    } else {
+        ui.Theme {
+            bg: ui.Color.from_rgb(0xF5F7FBu32, 1.0)
+            surface: ui.Color.from_rgb(0xFFFFFFu32, 1.0)
+            border: ui.Color.from_rgb(0xD8E1EFu32, 1.0)
+            text: ui.Color.from_rgb(0x0F172Au32, 1.0)
+            muted: ui.Color.from_rgb(0x52627Au32, 1.0)
+            subtle: ui.Color.from_rgb(0x7B8AA0u32, 1.0)
+            accent: ui.Color.from_rgb(0x0071E3u32, 1.0)
+        }
+    }
+}
+
+priv fn seed_chat() -> (Vec<bool>, Vec<str>) {
+    let users: Vec<bool> = []
+    let texts: Vec<str> = []
+    users.push(true)
+    texts.push("What can this Blood prototype do?")
+    users.push(false)
+    texts.push("It mirrors Infinity Sky's core flow: five workspace tabs, an assistant state simulator, a rich chat composer, and a macro deck. Everything runs in pure Blood UI.")
+    users.push(true)
+    texts.push("Can it control my Android device yet?")
+    users.push(false)
+    texts.push("Not in this pre-alpha build. Screen control, voice capture, notifications and on-device AI stay in the Kotlin app while Blood grows Android support.")
+    (move users, move texts)
+}
+
+priv fn seed_macro_names() -> Vec<str> {
+    let v: Vec<str> = []
+    v.push("Morning Briefing")
+    v.push("Deep Focus")
+    v.push("Night Wind-Down")
+    v.push("Commute Companion")
+    v
+}
+
+priv fn seed_macro_details() -> Vec<str> {
+    let v: Vec<str> = []
+    v.push("Calendar, weather and priority inbox at a glance.")
+    v.push("Silence distractions and protect a 45-minute work block.")
+    v.push("Dim the interface and queue tomorrow's first task.")
+    v.push("Read notifications aloud and suggest the fastest route.")
+    v
+}
+
+priv fn make_state() -> State {
+    let (chat_user, chat_text) = seed_chat()
+    let enabled: Vec<bool> = []
+    enabled.push(true)
+    enabled.push(true)
+    enabled.push(false)
+    enabled.push(false)
+    let running: Vec<bool> = []
+    running.push(false)
+    running.push(false)
+    running.push(false)
+    running.push(false)
+    State {
+        chat_user: move chat_user
+        chat_text: move chat_text
+        macro_names: seed_macro_names()
+        macro_details: seed_macro_details()
+        macro_enabled: move enabled
+        macro_running: move running
+    }
+}
+
+priv fn quick_prompt(i: u64) -> str {
+    match i {
+        0u64 => "Summarize my day in three bullets."
+        1u64 => "Draft a friendly follow-up to my last meeting."
+        2u64 => "Plan a 45-minute focus block this afternoon."
+        3u64 => "Explain how this Blood prototype is structured."
+        _ => ""
+    }
+}
+
+priv fn assistant_reply(prompt: str) -> str {
+    if prompt.contains("Android") || prompt.contains("android") || prompt.contains("device") {
+        "Blood prototype reply: Android system services are intentionally not connected in this package. This is a local simulation of the Infinity Sky experience; the Kotlin app remains the production Android implementation."
+    } else if prompt.contains("macro") || prompt.contains("Macro") || prompt.contains("focus") || prompt.contains("Focus") {
+        "Blood prototype reply: head to the Macros tab to toggle, run and stop four sample routines. The state is local to this window and never triggers a real device action."
+    } else if prompt.contains("voice") || prompt.contains("Voice") || prompt.contains("listen") || prompt.contains("Listen") {
+        "Blood prototype reply: the Assistant tab can simulate listening and voice replies, but no microphone is opened and no speech is synthesized in this prototype."
+    } else {
+        "Blood prototype reply: I received your message and stored it in local state. This is a canned response used to exercise the chat flow in pure Blood."
+    }
+}
+
+priv fn txt_st(mut v: ui.View<Msg>, c: ui.Color, pt: f32, face: u8) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(c), font: ui.Font.sized(pt, face) })
+}
+
+priv fn hairline(mut v: ui.View<Msg>, key: str, pal: ui.Theme) {
+    let st = v.style(ui.Style { bg: .Some(pal.border) })
+    v.rect(key, ui.Box { style: st, w: .Fill, h: .Fixed(1.0) })
+}
+
+priv fn feature_line(mut v: ui.View<Msg>, key: str, label: str, dot_c: ui.Color, t_st: ui.StyleId) {
+    let dot_st = v.style(ui.Style { bg: .Some(dot_c), radius: 3.0 })
+    v.row(key, ui.Box { w: .Fill, h: .Hug, gap: 9.0, align: .Center }) { mut v =>
+        v.rect("dot", ui.Box { style: dot_st, w: .Fixed(6.0), h: .Fixed(6.0) })
+        v.text_box("txt", label, .Fill, .Hug, t_st)
+    }
+}
+
+priv fn brand_button(mut v: ui.View<Msg>, key: str, label: str, primary: bool, small: bool, pal: ui.Theme, move msg: Msg) {
+    let white = ui.Color.from_rgb(0xFFFFFFu32, 1.0)
+    let black = ui.Color.from_rgb(0x000000u32, 1.0)
+    let bg = if primary { pal.accent } else { pal.surface }
+    let hover = if primary { ui.Color.mix_srgb(pal.accent, white, 0.12) } else { ui.Color.mix_srgb(pal.surface, pal.accent, 0.12) }
+    let pressed = if primary { ui.Color.mix_srgb(pal.accent, black, 0.14) } else { ui.Color.mix_srgb(pal.surface, pal.accent, 0.22) }
+    let st = v.style(ui.Style {
+        bg: .Some(bg)
+        hover_bg: .Some(hover)
+        pressed_bg: .Some(pressed)
+        border: .Some(if primary { pal.accent } else { pal.border })
+        border_w: 1.0
+        radius: 10.0
+        pad: ui.Insets.xy(if small { 10.0 } else { 15.0 }, if small { 5.5 } else { 8.0 })
+        color: .Some(if primary { pal.bg } else { pal.text })
+        font: ui.Font.sized(if small { 11.5 } else { 12.5 }, ui.FACE_SEMIBOLD)
+    })
+    v.button_styled(key, label, st, move msg)
+}
+
+priv fn brand_switch(mut v: ui.View<Msg>, key: str, label: str, on: bool, pal: ui.Theme, move msg: Msg) {
+    let track_c = if on { pal.accent } else { pal.border }
+    let track_st = v.style(ui.Style {
+        bg: .Some(track_c)
+        hover_bg: .Some(track_c)
+        pressed_bg: .Some(track_c)
+        radius: 12.0
+        pad: ui.Insets.zero()
+    })
+    let pad_st = v.style(ui.Style { pad: ui.Insets.all(2.5) })
+    let thumb_st = v.style(ui.Style {
+        bg: .Some(if on { pal.bg } else { pal.muted })
+        radius: 9.5
+    })
+    v.stack(key, ui.Box { w: .Fixed(42.0), h: .Fixed(24.0) }) { mut v =>
+        v.button_box("action", "", .Fill, .Fill, track_st, move msg)
+        v.describe_label(label)
+        v.describe_switch(on)
+        v.row("vis", ui.Box { style: pad_st, w: .Fill, h: .Fill, align: .Center, gap: 0.0 }) { mut v =>
+            v.decorative()
+            v.spacer("l", .Fixed(if on { 18.0 } else { 0.0 }), .Fixed(1.0))
+            v.rect("k", ui.Box { style: thumb_st, w: .Fixed(19.0), h: .Fixed(19.0) })
+        }
+    }
+}
+
+priv fn sel_flags(selected: bool) -> u8 {
+    if selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }
+}
+
+priv fn nav_item(mut v: ui.View<Msg>, key: str, num: str, label: str, active: bool, pal: ui.Theme, move msg: Msg) {
+    let btn_st = v.style(ui.Style {
+        bg: .Some(if active { pal.accent.with_alpha(0.16) } else { ui.Color.clear() })
+        hover_bg: .Some(if active { pal.accent.with_alpha(0.22) } else { pal.border.with_alpha(0.55) })
+        pressed_bg: .Some(pal.accent.with_alpha(0.26))
+        border: .Some(if active { pal.accent.with_alpha(0.45) } else { ui.Color.clear() })
+        border_w: 1.0
+        radius: 11.0
+        pad: ui.Insets.zero()
+    })
+    let num_st = v.style(ui.Style {
+        bg: .Some(if active { pal.accent } else { pal.border.with_alpha(0.55) })
+        radius: 7.0
+    })
+    let num_txt = txt_st(mut v, if active { pal.bg } else { pal.muted }, 9.5, ui.FACE_SEMIBOLD)
+    let label_txt = txt_st(mut v, if active { pal.text } else { pal.muted }, 13.0, if active { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })
+    let row_st = v.style(ui.Style { pad: ui.Insets.xy(10.0, 0.0) })
+    v.stack(key, ui.Box { w: .Fill, h: .Fixed(42.0) }) { mut v =>
+        v.button_box("action", "", .Fill, .Fill, btn_st, move msg)
+        v.describe_label(label)
+        v.describe(sel_flags(active), "")
+        v.row("vis", ui.Box { style: row_st, w: .Fill, h: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+            v.decorative()
+            v.row("num", ui.Box { style: num_st, w: .Fixed(26.0), h: .Fixed(22.0), align: .Center, justify: .Center }) { mut v =>
+                v.text("n", num, num_txt)
+            }
+            v.text("l", label, label_txt)
+        }
+    }
+}
+
+priv fn seg_cell(mut v: ui.View<Msg>, key: str, label: str, w: f32, selected: bool, pal: ui.Theme, move msg: Msg) {
+    let cell_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(pal.accent.with_alpha(0.10))
+        pressed_bg: .Some(pal.accent.with_alpha(0.16))
+        radius: 8.5
+        pad: ui.Insets.zero()
+    })
+    let on_txt = txt_st(mut v, pal.bg, 11.5, ui.FACE_SEMIBOLD)
+    let off_txt = txt_st(mut v, pal.muted, 11.5, ui.FACE_MEDIUM)
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fill }) { mut v =>
+        v.button_box("action", "", .Fill, .Fill, cell_st, move msg)
+        v.describe_label(label)
+        v.describe(sel_flags(selected), "")
+        v.row("vis", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            v.text("t", label, if selected { on_txt } else { off_txt })
+        }
+    }
+}
+
+priv fn seg_bar3(mut v: ui.View<Msg>, key: str, a: str, b: str, c: str, sel: u64, item_w: f32, pal: ui.Theme, move ma: Msg, move mb: Msg, move mc: Msg) {
+    let w = item_w * 3.0 + 6.0
+    let shell = v.style(ui.Style {
+        bg: .Some(pal.bg)
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 12.0
+        pad: ui.Insets.all(3.0)
+    })
+    let thumb = v.style(ui.Style { bg: .Some(pal.accent), radius: 8.5 })
+    v.stack(key, ui.Box { style: shell, w: .Fixed(w), h: .Fixed(36.0) }) { mut v =>
+        v.row("rail", ui.Box { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+            if sel < 3u64 {
+                v.spacer("off", .Fixed(sel.to_f32() * item_w), .Fill)
+                v.rect("th", ui.Box { style: thumb, w: .Fixed(item_w), h: .Fill })
+            }
+        }
+        v.row("btns", ui.Box { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+            seg_cell(mut v, "b0", a, item_w, sel == 0u64, pal, move ma)
+            seg_cell(mut v, "b1", b, item_w, sel == 1u64, pal, move mb)
+            seg_cell(mut v, "b2", c, item_w, sel == 2u64, pal, move mc)
+        }
+    }
+}
+
+priv fn card_style(mut v: ui.View<Msg>, pal: ui.Theme, pad: f32) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(pal.surface)
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 16.0
+        pad: ui.Insets.all(pad)
+    })
+}
+
+priv fn mini_stat(mut v: ui.View<Msg>, key: str, value: str, label: str, pal: ui.Theme) {
+    let st = v.style(ui.Style {
+        bg: .Some(pal.surface)
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 14.0
+        pad: ui.Insets.all(15.0)
+    })
+    let val_st = txt_st(mut v, pal.text, 24.0, ui.FACE_SEMIBOLD)
+    let lbl_st = txt_st(mut v, pal.muted, 11.0, ui.FACE_REGULAR)
+    v.col(key, ui.Box { style: st, w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+        v.text("v", value, val_st)
+        v.text_box("l", label, .Fill, .Hug, lbl_st)
+    }
+}
+
+priv fn count_label(n: u64) -> str {
+    if n < 10u64 { "0${n}" } else { "${n}" }
+}
+
+priv fn page_title(tab: u64) -> str {
+    match tab {
+        0u64 => "Home"
+        1u64 => "Assistant"
+        2u64 => "Chat"
+        3u64 => "Macros"
+        4u64 => "About"
+        _ => "Home"
+    }
+}
+
+priv fn page_subtitle(tab: u64) -> str {
+    match tab {
+        0u64 => "Standalone Blood proof of concept · desktop UI only"
+        1u64 => "Simulated listening and voice states · no microphone access"
+        2u64 => "Local transcript with canned replies · rich single-line composer"
+        3u64 => "Sample routines with local enable, run and stop state"
+        4u64 => "Branding, credits and project context"
+        _ => ""
+    }
+}
+
+priv fn draw_sidebar(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    let sb_st = v.style(ui.Style {
+        bg: .Some(pal.surface)
+        pad: ui.Insets { left: 14.0, right: 14.0, top: 18.0, bottom: 14.0 }
+    })
+    let mark_st = v.style(ui.Style { bg: .Some(pal.accent), radius: 12.0 })
+    let section_st = txt_st(mut v, pal.subtle, 9.5, ui.FACE_SEMIBOLD)
+    let foot_st = v.style(ui.Style {
+        bg: .Some(pal.bg)
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 14.0
+        pad: ui.Insets.all(12.0)
+    })
+    let badge_st = v.style(ui.Style {
+        bg: .Some(pal.accent.with_alpha(0.15))
+        border: .Some(pal.accent.with_alpha(0.35))
+        border_w: 1.0
+        radius: 99.0
+        pad: ui.Insets.xy(8.0, 4.0)
+    })
+    v.col("sidebar", ui.Box { style: sb_st, w: .Fixed(SIDEBAR_W), h: .Fill, gap: 0.0 }) { mut v =>
+        v.row("brand", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
+            v.row("mark", ui.Box { style: mark_st, w: .Fixed(40.0), h: .Fixed(40.0), align: .Center, justify: .Center }) { mut v =>
+                v.text("glyph", "∞", txt_st(mut v, pal.bg, 24.0, ui.FACE_BOLD))
+            }
+            v.col("brand-copy", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+                v.text("name", "Infinity Sky", txt_st(mut v, pal.text, 16.0, ui.FACE_SEMIBOLD))
+                v.text("tag", "BLOOD PROTOTYPE", txt_st(mut v, pal.accent, 9.0, ui.FACE_SEMIBOLD))
+            }
+        }
+        v.spacer("gap-brand", .Fill, .Fixed(22.0))
+        v.text("nav-label", "WORKSPACE", section_st)
+        v.spacer("gap-nav", .Fill, .Fixed(7.0))
+        v.col("nav", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+            nav_item(mut v, "nav-home", "01", "Home", s.tab == 0u64, pal, .SelectTab(0))
+            nav_item(mut v, "nav-assistant", "02", "Assistant", s.tab == 1u64, pal, .SelectTab(1))
+            nav_item(mut v, "nav-chat", "03", "Chat", s.tab == 2u64, pal, .SelectTab(2))
+            nav_item(mut v, "nav-macros", "04", "Macros", s.tab == 3u64, pal, .SelectTab(3))
+            nav_item(mut v, "nav-about", "05", "About", s.tab == 4u64, pal, .SelectTab(4))
+        }
+        v.spacer("spacer", .Fill, .Fill)
+        v.col("sb-foot", ui.Box { style: foot_st, w: .Fill, h: .Hug, gap: 9.0 }) { mut v =>
+            v.row("foot-top", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.row("badge", ui.Box { style: badge_st, w: .Hug, h: .Hug, align: .Center }) { mut v =>
+                    v.text("bt", "PRE-ALPHA", txt_st(mut v, pal.accent, 9.0, ui.FACE_SEMIBOLD))
+                }
+                v.text("ver", "v0.0.28", txt_st(mut v, pal.muted, 10.0, ui.FACE_TABULAR_MONO))
+            }
+            v.text_box("foot-note", "A standalone UI sketch. No Kotlin runtime or Android services live in this package.", .Fill, .Hug, txt_st(mut v, pal.muted, 10.5, ui.FACE_REGULAR))
+            hairline(mut v, "foot-line", pal)
+            v.row("theme-row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.col("theme-label", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+                    v.text("tl", "Appearance", txt_st(mut v, pal.text, 12.0, ui.FACE_MEDIUM))
+                    v.text("ts", if s.dark { "Dark palette" } else { "Light palette" }, txt_st(mut v, pal.muted, 10.5, ui.FACE_REGULAR))
+                }
+                brand_switch(mut v, "theme-switch", "Dark mode", s.dark, pal, .ToggleTheme)
+            }
+        }
+        v.spacer("gap-foot", .Fill, .Fixed(10.0))
+        v.text_box("sb-copy", "Infinity Sky · independent project", .Fill, .Hug, txt_st(mut v, pal.subtle, 10.0, ui.FACE_REGULAR))
+    }
+}
+
+priv fn draw_header(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    let st = v.style(ui.Style {
+        bg: .Some(pal.bg)
+        pad: ui.Insets { left: 26.0, right: 26.0, top: 0.0, bottom: 0.0 }
+    })
+    let chip_st = v.style(ui.Style {
+        bg: .Some(pal.surface)
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 99.0
+        pad: ui.Insets.xy(10.0, 5.0)
+    })
+    let chip_txt = txt_st(mut v, if s.dark { pal.accent } else { pal.text }, 9.5, ui.FACE_SEMIBOLD)
+    v.row("header", ui.Box { style: st, w: .Fill, h: .Fixed(72.0), gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.col("head-copy", ui.Box { w: .Fill, h: .Hug, gap: 3.0 }) { mut v =>
+            v.text("title", page_title(s.tab), txt_st(mut v, pal.text, 18.0, ui.FACE_SEMIBOLD))
+            v.text("sub", page_subtitle(s.tab), txt_st(mut v, pal.muted, 11.5, ui.FACE_REGULAR))
+        }
+        v.row("head-chips", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.row("chip-mode", ui.Box { style: chip_st, w: .Hug, h: .Hug }) { mut v =>
+                v.text("t", if s.dark { "DARK" } else { "LIGHT" }, chip_txt)
+            }
+            v.row("chip-build", ui.Box { style: chip_st, w: .Hug, h: .Hug }) { mut v =>
+                v.text("t", "BLOOD 0.0.28", chip_txt)
+            }
+        }
+    }
+}
+
+priv fn draw_notice(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    let st = v.style(ui.Style { bg: .Some(pal.accent.with_alpha(0.12)), pad: ui.Insets.xy(26.0, 9.0) })
+    let dot_st = v.style(ui.Style { bg: .Some(pal.accent), radius: 4.0 })
+    let msg_st = txt_st(mut v, pal.text, 12.0, ui.FACE_MEDIUM)
+    v.row("notice", ui.Box { style: st, w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+        v.rect("notice-dot", ui.Box { style: dot_st, w: .Fixed(8.0), h: .Fixed(8.0) })
+        v.col("notice-copy", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            v.text_box("nt", s.notice, .Fill, .Hug, msg_st)
+        }
+        brand_button(mut v, "dismiss-notice", "Dismiss", false, true, pal, .ClearNotice)
+    }
+}
+
+priv fn draw_footer(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    let st = v.style(ui.Style {
+        bg: .Some(pal.bg)
+        pad: ui.Insets { left: 26.0, right: 26.0, top: 0.0, bottom: 0.0 }
+    })
+    let t_st = txt_st(mut v, pal.subtle, 10.5, ui.FACE_REGULAR)
+    v.row("footer", ui.Box { style: st, w: .Fill, h: .Fixed(32.0), gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.text("fl", "Infinity Sky · Blood prototype · UI and data are simulated", t_st)
+        v.text("fr", if s.dark { "Dark appearance · v0.0.28" } else { "Light appearance · v0.0.28" }, t_st)
+    }
+}
+
+priv fn draw_home(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    let hero_st = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: pal.accent.with_alpha(if s.dark { 0.22 } else { 0.14 }), to: pal.surface, vertical: true })
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 18.0
+        pad: ui.Insets.all(24.0)
+        clip_children: true
+    })
+    let badge_st = v.style(ui.Style {
+        bg: .Some(pal.accent.with_alpha(0.14))
+        border: .Some(pal.accent.with_alpha(0.35))
+        border_w: 1.0
+        radius: 99.0
+        pad: ui.Insets.xy(10.0, 5.0)
+    })
+    let body_st = txt_st(mut v, pal.muted, 12.5, ui.FACE_REGULAR)
+    let card_st = card_style(mut v, pal, 18.0)
+    let head_st = txt_st(mut v, pal.text, 14.0, ui.FACE_SEMIBOLD)
+    let list_st = txt_st(mut v, pal.muted, 11.5, ui.FACE_REGULAR)
+    let accent_dot = pal.accent
+    let muted_dot = pal.subtle
+    v.col("home", ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
+        v.col("home-hero", ui.Box { style: hero_st, w: .Fill, h: .Hug, gap: 13.0 }) { mut v =>
+            v.row("hero-badge", ui.Box { style: badge_st, w: .Hug, h: .Hug }) { mut v =>
+                v.text("t", "STANDALONE PROOF OF CONCEPT · BLOOD 0.0.28", txt_st(mut v, pal.accent, 9.5, ui.FACE_SEMIBOLD))
+            }
+            v.text_box("hero-title", "Infinity Sky, expressed in Blood.", .Fill, .Hug, txt_st(mut v, pal.text, 30.0, ui.FACE_BOLD))
+            v.text_box("hero-body", "A desktop sketch of the Infinity Sky assistant rebuilt from scratch in the pre-alpha Blood language. Five product surfaces, one custom palette, and a real headless test suite - all in pure Blood.", .Fill, .Hug, body_st)
+            v.row("hero-actions", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
+                brand_button(mut v, "open-assistant", "Open Assistant", true, false, pal, .SelectTab(1))
+                brand_button(mut v, "try-chat", "Try Chat", false, false, pal, .SelectTab(2))
+            }
+        }
+        v.row("home-stats", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
+            mini_stat(mut v, "stat-0", "05", "Workspace tabs wired end to end", pal)
+            mini_stat(mut v, "stat-1", "100%", "Pure Blood UI inside this package", pal)
+            mini_stat(mut v, "stat-2", "00", "Android services emulated here", pal)
+        }
+        v.col("home-map", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+            v.text("map-title", "Explore the workspace", head_st)
+            v.text_box("map-body", "The sidebar drives all five screens. Use this segmented rail to jump straight into an interactive surface.", .Fill, .Hug, body_st)
+            v.row("map-row", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                seg_bar3(mut v, "map-seg", "Assistant", "Chat", "Macros", 99u64, 132.0, pal, .SelectTab(1), .SelectTab(2), .SelectTab(3))
+                v.text("map-hint", "Jump to a tab", txt_st(mut v, pal.subtle, 10.5, ui.FACE_REGULAR))
+            }
+        }
+        v.row("home-columns", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Start }) { mut v =>
+            v.col("home-real", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                v.text("title", "Real in this Blood package", head_st)
+                feature_line(mut v, "f0", "Custom navy and sky palette with Dark / Light modes", accent_dot, list_st)
+                feature_line(mut v, "f1", "Five-tab shell with hover, press and keyboard focus states", accent_dot, list_st)
+                feature_line(mut v, "f2", "Chat composer with selection, paste, undo and Enter-to-send", accent_dot, list_st)
+                feature_line(mut v, "f3", "Simulated listening, voice replies and macro run state", accent_dot, list_st)
+                feature_line(mut v, "f4", "Headless interaction tests validated by GitHub Actions", accent_dot, list_st)
+            }
+            v.col("home-kotlin", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                v.text("title", "Still in the Kotlin app", head_st)
+                feature_line(mut v, "f0", "AccessibilityService screen control and overlay windows", muted_dot, list_st)
+                feature_line(mut v, "f1", "Foreground microphone, live calls and MediaProjection", muted_dot, list_st)
+                feature_line(mut v, "f2", "SMS, phone, contacts and notification listener access", muted_dot, list_st)
+                feature_line(mut v, "f3", "On-device LiteRT-LM, OCR and the MCP server", muted_dot, list_st)
+                feature_line(mut v, "f4", "Permissions, widgets, Play Store flavor and signed APKs", muted_dot, list_st)
+            }
+        }
+    }
+}
+
+priv fn draw_assistant(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    let hero_st = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: pal.accent.with_alpha(if s.dark { 0.20 } else { 0.13 }), to: pal.surface, vertical: true })
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 18.0
+        pad: ui.Insets.all(24.0)
+        clip_children: true
+    })
+    let badge_st = v.style(ui.Style {
+        bg: .Some(pal.accent.with_alpha(0.14))
+        border: .Some(pal.accent.with_alpha(0.35))
+        border_w: 1.0
+        radius: 99.0
+        pad: ui.Insets.xy(10.0, 5.0)
+    })
+    let card_st = card_style(mut v, pal, 18.0)
+    let body_st = txt_st(mut v, pal.muted, 12.0, ui.FACE_REGULAR)
+    let center_st = v.style(ui.Style { color: .Some(pal.muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR), text_align: .Some(.Center) })
+    let head_st = txt_st(mut v, pal.text, 14.0, ui.FACE_SEMIBOLD)
+    let orb_c = if s.listening { pal.accent } else { pal.muted }
+    let voice_word: str = if s.voice { "on" } else { "off" }
+    v.col("assistant", ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
+        v.col("assistant-hero", ui.Box { style: hero_st, w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            let halo_st = v.style(ui.Style { bg: .Some(orb_c.with_alpha(0.12)), radius: 62.0 })
+            let ring_st = v.style(ui.Style { bg: .Some(orb_c.with_alpha(0.18)), border: .Some(orb_c.with_alpha(0.55)), border_w: 1.5, radius: 46.0 })
+            let core_st = v.style(ui.Style { bg: .Some(if s.listening { pal.accent } else { pal.surface }), border: .Some(orb_c.with_alpha(0.80)), border_w: 1.0, radius: 31.0 })
+            let orb_txt = txt_st(mut v, if s.listening { pal.bg } else { pal.accent }, 28.0, ui.FACE_BOLD)
+            v.stack("orb", ui.Box { w: .Fixed(124.0), h: .Fixed(124.0) }) { mut v =>
+                v.col("halo-wrap", ui.Box { w: .Fixed(124.0), h: .Fixed(124.0) }) { mut v =>
+                    v.rect("halo", ui.Box { style: halo_st, w: .Fixed(124.0), h: .Fixed(124.0) })
+                }
+                v.col("ring-wrap", ui.Box { w: .Fixed(124.0), h: .Fixed(124.0), align: .Center, justify: .Center }) { mut v =>
+                    v.rect("ring", ui.Box { style: ring_st, w: .Fixed(92.0), h: .Fixed(92.0) })
+                }
+                v.col("core-wrap", ui.Box { w: .Fixed(124.0), h: .Fixed(124.0), align: .Center, justify: .Center }) { mut v =>
+                    v.rect("core", ui.Box { style: core_st, w: .Fixed(62.0), h: .Fixed(62.0) })
+                }
+                v.row("glyph", ui.Box { w: .Fixed(124.0), h: .Fixed(124.0), align: .Center, justify: .Center }) { mut v =>
+                    v.decorative()
+                    v.text("g", "∞", orb_txt)
+                }
+            }
+            v.row("assistant-status", ui.Box { style: badge_st, w: .Hug, h: .Hug }) { mut v =>
+                v.text("t", if s.listening { "LISTENING · SIMULATED" } else { "STANDBY · SIMULATED" }, txt_st(mut v, pal.accent, 9.5, ui.FACE_SEMIBOLD))
+            }
+            v.text_box("assistant-title", if s.listening { "Listening for your next request..." } else { "Assistant is standing by" }, .Fill, .Hug, txt_st(mut v, pal.text, 24.0, ui.FACE_SEMIBOLD))
+            v.text_box("assistant-body", if s.listening {
+                "The prototype is simulating an active microphone session. No audio is captured, processed or stored."
+            } else {
+                "Start the simulation to preview Infinity Sky's voice state. No microphone or audio pipeline is connected in this Blood build."
+            }, .Fill, .Hug, center_st)
+            v.row("assistant-controls", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, justify: .Center }) { mut v =>
+                brand_button(mut v, "listen", if s.listening { "Stop listening" } else { "Start listening" }, !s.listening, false, pal, .ToggleListening)
+                let voice_pill = v.style(ui.Style {
+                    bg: .Some(pal.bg.with_alpha(0.72))
+                    border: .Some(pal.border)
+                    border_w: 1.0
+                    radius: 12.0
+                    pad: ui.Insets.xy(12.0, 8.0)
+                })
+                v.row("voice-pill", ui.Box { style: voice_pill, w: .Hug, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
+                    v.text("vl", "Voice replies", txt_st(mut v, pal.text, 12.0, ui.FACE_MEDIUM))
+                    brand_switch(mut v, "voice-switch", "Voice replies", s.voice, pal, .ToggleVoiceReplies)
+                }
+            }
+        }
+        v.row("assistant-panels", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Start }) { mut v =>
+            v.col("assistant-transcript", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+                v.text("title", "Simulated transcript", head_st)
+                let inner_st = v.style(ui.Style { bg: .Some(pal.bg), border: .Some(pal.border), border_w: 1.0, radius: 12.0, pad: ui.Insets.all(12.0) })
+                v.col("transcript-box", ui.Box { style: inner_st, w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+                    v.text("role", "INFINITY SKY · SIMULATED", txt_st(mut v, pal.accent, 9.0, ui.FACE_SEMIBOLD))
+                    v.text_box("line1", if s.listening {
+                        "Listening... I will route the next request through the local demo state."
+                    } else {
+                        "Assistant is idle. Start listening to preview the active state."
+                    }, .Fill, .Hug, txt_st(mut v, pal.text, 12.0, ui.FACE_REGULAR))
+                    v.text_box("line2", if s.listening && s.voice {
+                        "Voice output is on, so this reply would be spoken aloud in the full app."
+                    } else if s.listening {
+                        "Voice replies are off. Answers appear in Chat only."
+                    } else {
+                        "Voice replies are ${voice_word}. Nothing is sent to a microphone."
+                    }, .Fill, .Hug, body_st)
+                }
+                v.text_box("transcript-note", "These lines are illustrative placeholders, not speech recognition output.", .Fill, .Hug, txt_st(mut v, pal.subtle, 10.5, ui.FACE_REGULAR))
+            }
+            v.col("assistant-prompts", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                v.text("title", "Try the chat flow", head_st)
+                v.text_box("body", "Send a canned prompt to the Chat tab and inspect the local reply loop.", .Fill, .Hug, body_st)
+                brand_button(mut v, "prompt-0", "Summarize my day", false, true, pal, .QuickPrompt(0))
+                brand_button(mut v, "prompt-1", "Draft a follow-up", false, true, pal, .QuickPrompt(1))
+                brand_button(mut v, "prompt-2", "Plan a focus block", false, true, pal, .QuickPrompt(2))
+            }
+        }
+        v.col("assistant-limits", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            v.text("title", "Prototype boundaries", head_st)
+            let list_st = txt_st(mut v, pal.muted, 11.5, ui.FACE_REGULAR)
+            feature_line(mut v, "f0", "No microphone capture, wake word or speech synthesis is wired.", pal.accent, list_st)
+            feature_line(mut v, "f1", "Listening and voice replies are state previews only.", pal.accent, list_st)
+            feature_line(mut v, "f2", "Production voice services remain in the Kotlin Android app.", pal.accent, list_st)
+        }
+    }
+}
+
+priv fn chat_bubble(mut v: ui.View<Msg>, i: u64, user: bool, text: str, pal: ui.Theme) {
+    let bubble_st = v.style(ui.Style {
+        bg: .Some(if user { pal.accent } else { pal.bg })
+        border: .Some(if user { pal.accent } else { pal.border })
+        border_w: 1.0
+        radius: 14.0
+        pad: ui.Insets.xy(13.0, 9.0)
+    })
+    let role_st = txt_st(mut v, if user { pal.bg.with_alpha(0.72) } else { pal.accent }, 9.0, ui.FACE_SEMIBOLD)
+    let body_st = txt_st(mut v, if user { pal.bg } else { pal.text }, 12.5, ui.FACE_REGULAR)
+    v.row("msg-${i}", ui.Box { w: .Fill, h: .Hug, justify: if user { .End } else { .Start } }) { mut v =>
+        v.col("bubble", ui.Box { style: bubble_st, w: .Hug, max_w: 540.0, h: .Hug, gap: 3.0 }) { mut v =>
+            v.text("role", if user { "YOU" } else { "INFINITY SKY · BLOOD" }, role_st)
+            v.text("body", text, body_st)
+        }
+    }
+}
+
+priv fn draw_chat(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    let card_st = card_style(mut v, pal, 16.0)
+    let body_st = txt_st(mut v, pal.muted, 12.0, ui.FACE_REGULAR)
+    let head_st = txt_st(mut v, pal.text, 14.0, ui.FACE_SEMIBOLD)
+    let list_st = txt_st(mut v, pal.muted, 11.5, ui.FACE_REGULAR)
+    v.col("chat", ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
+        v.row("chat-head", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            v.col("chat-head-copy", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("title", "Conversation simulator", txt_st(mut v, pal.text, 20.0, ui.FACE_SEMIBOLD))
+                v.text_box("body", "Local messages with canned replies. The composer supports selection, paste, undo and Enter-to-send.", .Fill, .Hug, body_st)
+            }
+            v.row("chat-head-actions", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                brand_button(mut v, "clear-chat", "Clear chat", false, false, pal, .ClearChat)
+                brand_button(mut v, "restore-chat", "Restore demo", false, false, pal, .RestoreChat)
+            }
+        }
+        let transcript_st = v.style(ui.Style {
+            bg: .Some(pal.surface)
+            border: .Some(pal.border)
+            border_w: 1.0
+            radius: 16.0
+            pad: ui.Insets.all(16.0)
+        })
+        v.col("chat-transcript", ui.Box { style: transcript_st, w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+            if s.chat_text.len() == 0u64 {
+                v.col("chat-empty", ui.Box { w: .Fill, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                    v.text("et", "No messages yet", txt_st(mut v, pal.text, 16.0, ui.FACE_SEMIBOLD))
+                    v.text_box("eb", "Restore the demo conversation or type a message below.", .Fill, .Hug, v.style(ui.Style { color: .Some(pal.muted), font: ui.Font.sized(12.0, ui.FACE_REGULAR), text_align: .Some(.Center) }))
+                }
+            } else {
+                for i in 0..s.chat_text.len() {
+                    let is_user = s.chat_user[i]
+                    let body = s.chat_text[i].clone()
+                    chat_bubble(mut v, i, is_user, body, pal)
+                }
+            }
+        }
+        let comp_st = v.style(ui.Style {
+            bg: .Some(pal.surface)
+            border: .Some(pal.border)
+            border_w: 1.0
+            radius: 16.0
+            pad: ui.Insets.all(14.0)
+        })
+        v.col("chat-composer", ui.Box { style: comp_st, w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            let fld_st = v.style(ui.Style {
+                bg: .Some(pal.bg)
+                hover_bg: .Some(pal.bg)
+                pressed_bg: .Some(pal.bg)
+                border: .Some(pal.border)
+                border_w: 1.0
+                radius: 10.0
+                pad: ui.Insets.xy(12.0, 0.0)
+                color: .Some(pal.text)
+                font: ui.Font.sized(12.5, ui.FACE_REGULAR)
+                caret_ink: .Some(pal.accent)
+            })
+            v.row("composer-row", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
+                v.field("composer", "Type a message and press Enter...", s.draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: fld_st }, |move text| .SetDraft(move text))
+                v.on_key(.Enter, ui.Mods {}, .SendDraft)
+                brand_button(mut v, "send", "Send", true, false, pal, .SendDraft)
+            }
+            v.text_box("composer-hint", "Enter sends · Empty messages are rejected with a notice · The transcript is local state", .Fill, .Hug, txt_st(mut v, pal.subtle, 10.5, ui.FACE_REGULAR))
+        }
+        v.col("chat-quick", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 9.0 }) { mut v =>
+            v.text("title", "Quick prompts", head_st)
+            v.row("quick-row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                brand_button(mut v, "quick-0", "Summarize my day", false, true, pal, .QuickPrompt(0))
+                brand_button(mut v, "quick-1", "Draft a follow-up", false, true, pal, .QuickPrompt(1))
+                brand_button(mut v, "quick-2", "Plan a focus block", false, true, pal, .QuickPrompt(2))
+                brand_button(mut v, "quick-3", "Explain a concept", false, true, pal, .QuickPrompt(3))
+            }
+        }
+        v.text_box("chat-note", "Scope note: replies are canned strings chosen from keywords in your message. No model inference runs here.", .Fill, .Hug, list_st)
+    }
+}
+
+priv fn macro_card(mut v: ui.View<Msg>, i: u64, name: str, detail: str, enabled: bool, running: bool, pal: ui.Theme) {
+    let card_st = card_style(mut v, pal, 16.0)
+    let badge_st = v.style(ui.Style {
+        bg: .Some(if enabled { pal.accent.with_alpha(0.16) } else { pal.bg })
+        border: .Some(if enabled { pal.accent.with_alpha(0.40) } else { pal.border })
+        border_w: 1.0
+        radius: 11.0
+    })
+    let badge_txt = txt_st(mut v, if enabled { pal.accent } else { pal.muted }, 11.0, ui.FACE_SEMIBOLD)
+    let status_c = if running { pal.accent } else if enabled { pal.muted } else { pal.subtle }
+    let status_txt = if running { "RUNNING · simulated" } else if enabled { "ENABLED · idle" } else { "DISABLED" }
+    v.col("macro-${i}", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
+        v.row("macro-top", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            v.row("badge", ui.Box { style: badge_st, w: .Fixed(40.0), h: .Fixed(40.0), align: .Center, justify: .Center }) { mut v =>
+                v.text("n", count_label(i + 1u64), badge_txt)
+            }
+            v.col("meta", ui.Box { w: .Fill, h: .Hug, gap: 3.0 }) { mut v =>
+                v.text("name", name, txt_st(mut v, pal.text, 14.0, ui.FACE_SEMIBOLD))
+                v.text_box("detail", detail, .Fill, .Hug, txt_st(mut v, pal.muted, 11.5, ui.FACE_REGULAR))
+            }
+            brand_switch(mut v, "switch", name, enabled, pal, .ToggleMacro(i))
+        }
+        v.row("macro-actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.text("status", status_txt, txt_st(mut v, status_c, 10.0, ui.FACE_SEMIBOLD))
+            v.spacer("sp", .Fill, .Fixed(1.0))
+            brand_button(mut v, "run", if running { "Running" } else { "Run" }, enabled && !running, true, pal, .RunMacro(i))
+            brand_button(mut v, "stop", "Stop", false, true, pal, .StopMacro(i))
+        }
+    }
+}
+
+priv fn draw_macros(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    let card_st = card_style(mut v, pal, 18.0)
+    let body_st = txt_st(mut v, pal.muted, 12.0, ui.FACE_REGULAR)
+    let enabled_n: u64 = 0u64
+    let running_n: u64 = 0u64
+    for i in 0..s.macro_enabled.len() {
+        if s.macro_enabled[i] { enabled_n = enabled_n + 1u64 }
+        if s.macro_running[i] { running_n = running_n + 1u64 }
+    }
+    v.col("macros", ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
+        v.row("macros-head", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            v.col("macros-head-copy", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("title", "Macro deck", txt_st(mut v, pal.text, 20.0, ui.FACE_SEMIBOLD))
+                v.text_box("body", "Four sample routines. Toggles, run and stop states are local to this prototype.", .Fill, .Hug, body_st)
+            }
+            v.text("badge", "LOCAL SIMULATION", txt_st(mut v, pal.accent, 9.5, ui.FACE_SEMIBOLD))
+        }
+        v.row("macro-summary", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
+            mini_stat(mut v, "sum-0", count_label(s.macro_names.len()), "Sample macros in the deck", pal)
+            mini_stat(mut v, "sum-1", count_label(enabled_n), "Enabled and ready to simulate", pal)
+            mini_stat(mut v, "sum-2", count_label(running_n), "Running right now", pal)
+        }
+        v.col("macro-list", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
+            for i in 0..s.macro_names.len() {
+                macro_card(mut v, i, s.macro_names[i], s.macro_details[i], s.macro_enabled[i], s.macro_running[i], pal)
+            }
+        }
+        v.col("macro-note", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+            v.text("note-title", "Simulation only", txt_st(mut v, pal.text, 13.0, ui.FACE_SEMIBOLD))
+            v.text_box("note-body", "Toggling, running and stopping only update local prototype state. No Android intents, shortcuts, notifications or background work are triggered, and disabling a running macro stops it immediately.", .Fill, .Hug, body_st)
+        }
+    }
+}
+
+priv fn draw_about(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    let hero_st = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: pal.accent.with_alpha(if s.dark { 0.18 } else { 0.11 }), to: pal.surface, vertical: true })
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 18.0
+        pad: ui.Insets.all(24.0)
+        clip_children: true
+    })
+    let card_st = card_style(mut v, pal, 18.0)
+    let body_st = txt_st(mut v, pal.muted, 12.0, ui.FACE_REGULAR)
+    let list_st = txt_st(mut v, pal.muted, 11.5, ui.FACE_REGULAR)
+    let center_st = v.style(ui.Style { color: .Some(pal.muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR), text_align: .Some(.Center) })
+    v.col("about", ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
+        v.col("about-hero", ui.Box { style: hero_st, w: .Fill, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
+            let mark_st = v.style(ui.Style { bg: .Some(pal.accent), radius: 18.0 })
+            v.row("mark", ui.Box { style: mark_st, w: .Fixed(64.0), h: .Fixed(64.0), align: .Center, justify: .Center }) { mut v =>
+                v.text("glyph", "∞", txt_st(mut v, pal.bg, 36.0, ui.FACE_BOLD))
+            }
+            v.text("name", "Infinity Sky", txt_st(mut v, pal.text, 28.0, ui.FACE_BOLD))
+            v.text("tagline", "Innovation Beyond Limits", txt_st(mut v, pal.accent, 14.0, ui.FACE_SEMIBOLD))
+            v.text_box("desc", "Infinity Sky is an independently developed application focused on bringing innovative AI-powered experiences and modern technology together.", .Fill, .Hug, center_st)
+        }
+        v.row("about-people", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Start }) { mut v =>
+            v.col("about-creator", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 5.0 }) { mut v =>
+                v.text("kicker", "CREATOR", txt_st(mut v, pal.accent, 9.5, ui.FACE_SEMIBOLD))
+                v.text("name", "Arepally Jashwanth", txt_st(mut v, pal.text, 18.0, ui.FACE_SEMIBOLD))
+                v.text("role", "Developer & Creator", txt_st(mut v, pal.muted, 12.0, ui.FACE_MEDIUM))
+                v.text_box("note", "Independent Project", .Fill, .Hug, body_st)
+            }
+            v.col("about-inspiration", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 5.0 }) { mut v =>
+                v.text("kicker", "INSPIRATION", txt_st(mut v, pal.accent, 9.5, ui.FACE_SEMIBOLD))
+                v.text("name", "OpenAI SkyDive", txt_st(mut v, pal.text, 18.0, ui.FACE_SEMIBOLD))
+                v.text_box("credits", "Inspired by the concepts and experience of OpenAI SkyDive. Independently designed and developed by Arepally Jashwanth.", .Fill, .Hug, body_st)
+            }
+        }
+        v.col("about-links", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+            v.text("title", "Find the project", txt_st(mut v, pal.text, 14.0, ui.FACE_SEMIBOLD))
+            v.row("link-github", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.text("k", "GitHub Profile", txt_st(mut v, pal.text, 12.0, ui.FACE_MEDIUM))
+                v.text("v", "github.com/AREPALLYJASHWANTH", txt_st(mut v, pal.muted, 11.5, ui.FACE_MONO))
+            }
+            hairline(mut v, "ln0", pal)
+            v.row("link-repo", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.text("k", "Source repository", txt_st(mut v, pal.text, 12.0, ui.FACE_MEDIUM))
+                v.text("v", "github.com/JASHWANTH44R/infinity-sky", txt_st(mut v, pal.muted, 11.5, ui.FACE_MONO))
+            }
+            hairline(mut v, "ln1", pal)
+            v.row("link-youtube", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.text("k", "YouTube Channel", txt_st(mut v, pal.text, 12.0, ui.FACE_MEDIUM))
+                v.text("v", "InfinityCodeLabOfficial", txt_st(mut v, pal.muted, 11.5, ui.FACE_MONO))
+            }
+        }
+        v.col("about-disclaimer", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+            v.text("title", "Independence disclaimer", txt_st(mut v, pal.text, 13.0, ui.FACE_SEMIBOLD))
+            v.text_box("body", "OpenAI SkyDive is referenced for inspiration only. Infinity Sky is an independent project and is not affiliated with, endorsed by, sponsored by, or partnered with OpenAI.", .Fill, .Hug, body_st)
+        }
+        v.col("about-prototype", ui.Box { style: card_st, w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            v.text("title", "About this prototype", txt_st(mut v, pal.text, 14.0, ui.FACE_SEMIBOLD))
+            feature_line(mut v, "f0", "Standalone package infinity_sky_blood · Blood toolchain 0.0.28", pal.accent, list_st)
+            feature_line(mut v, "f1", "Desktop UI only; no Android system services are connected.", pal.accent, list_st)
+            feature_line(mut v, "f2", "The shipped Android app remains Kotlin + Jetpack Compose, Infinity Sky v4.6.4.", pal.accent, list_st)
+            feature_line(mut v, "f3", "This package is a proof of concept, not a full Blood rewrite.", pal.accent, list_st)
+        }
+        v.text_box("about-copy", "© 2026 Infinity Sky. All Rights Reserved.", .Fill, .Hug, v.style(ui.Style { color: .Some(pal.subtle), font: ui.Font.sized(11.0, ui.FACE_REGULAR), text_align: .Some(.Center) }))
+    }
+}
+
+priv fn draw_page(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
+    match s.tab {
+        0u64 => draw_home(s, pal, mut v)
+        1u64 => draw_assistant(s, pal, mut v)
+        2u64 => draw_chat(s, pal, mut v)
+        3u64 => draw_macros(s, pal, mut v)
+        _ => draw_about(s, pal, mut v)
+    }
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let pal = palette(s.dark)
+    let root_st = v.style(ui.Style { bg: .Some(pal.bg) })
+    let div_st = v.style(ui.Style { bg: .Some(pal.border) })
+    let sc_st = v.style(ui.Style { clip_children: true })
+    let main_st = v.style(ui.Style { bg: .Some(pal.bg) })
+    let content_st = v.style(ui.Style {
+        pad: ui.Insets { left: 26.0, right: 26.0, top: 22.0, bottom: 26.0 }
+    })
+    v.row("root", ui.Box { style: root_st, w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+        draw_sidebar(s, pal, mut v)
+        v.rect("sdiv", ui.Box { style: div_st, w: .Fixed(1.0), h: .Fill })
+        v.col("main", ui.Box { style: main_st, w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+            draw_header(s, pal, mut v)
+            v.rect("hdiv", ui.Box { style: div_st, w: .Fill, h: .Fixed(1.0) })
+            if s.notice.len() > 0u64 {
+                draw_notice(s, pal, mut v)
+            }
+            v.scroll("body", ui.Box { style: sc_st, w: .Fill, h: .Fill }) { mut v =>
+                v.row("wrap", ui.Box { w: .Fill, h: .Hug, justify: .Center }) { mut v =>
+                    v.col("content", ui.Box { style: content_st, w: .Fill, max_w: 760.0, h: .Hug }) { mut v =>
+                        draw_page(s, pal, mut v)
+                    }
+                }
+            }
+            v.rect("fdiv", ui.Box { style: div_st, w: .Fill, h: .Fixed(1.0) })
+            draw_footer(s, pal, mut v)
+        }
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .SelectTab(i) => if i < 5u64 {
+            s.tab = i
+            s.notice = ""
+        }
+        .ToggleTheme => s.dark = !s.dark
+        .ToggleListening => {
+            s.listening = !s.listening
+            s.notice = if s.listening {
+                "Listening simulation started. No microphone is opened in this prototype."
+            } else {
+                "Listening simulation stopped."
+            }
+        }
+        .ToggleVoiceReplies => {
+            s.voice = !s.voice
+            s.notice = if s.voice { "Voice replies on. Simulated speech is enabled." } else { "Voice replies off. Replies stay in Chat." }
+        }
+        .SetDraft(text) => s.draft = text.clone()
+        .SendDraft => {
+            let clean: str = std.text.trim(s.draft)
+            if clean.len() == 0u64 {
+                s.notice = "Write a message before sending."
+            } else {
+                s.chat_user.push(true)
+                s.chat_text.push(clean.clone())
+                s.chat_user.push(false)
+                s.chat_text.push(assistant_reply(clean))
+                s.draft = ""
+                s.notice = ""
+                s.tab = 2u64
+            }
+        }
+        .QuickPrompt(i) => {
+            let prompt: str = quick_prompt(i)
+            if prompt.len() == 0u64 {
+                s.notice = "Unknown quick prompt."
+            } else {
+                s.chat_user.push(true)
+                s.chat_text.push(prompt.clone())
+                s.chat_user.push(false)
+                s.chat_text.push(assistant_reply(prompt))
+                s.tab = 2u64
+                s.notice = ""
+            }
+        }
+        .ClearChat => {
+            s.chat_user.clear()
+            s.chat_text.clear()
+            s.notice = "Conversation cleared. Restore the demo any time."
+        }
+        .RestoreChat => {
+            let (users, texts) = seed_chat()
+            s.chat_user = move users
+            s.chat_text = move texts
+            s.notice = "Demo conversation restored."
+        }
+        .ToggleMacro(i) => if i < s.macro_names.len() {
+            let name: str = s.macro_names[i].clone()
+            let on_now = !s.macro_enabled[i]
+            s.macro_enabled[i] = on_now
+            if !on_now && s.macro_running[i] {
+                s.macro_running[i] = false
+                s.notice = "${name} disabled and stopped."
+            } else if on_now {
+                s.notice = "${name} enabled."
+            } else {
+                s.notice = "${name} disabled."
+            }
+        }
+        .RunMacro(i) => if i < s.macro_names.len() {
+            let name: str = s.macro_names[i].clone()
+            if !s.macro_enabled[i] {
+                s.notice = "Enable ${name} before running it."
+            } else if s.macro_running[i] {
+                s.notice = "${name} is already running."
+            } else {
+                s.macro_running[i] = true
+                s.notice = "${name} is running - simulated in this prototype."
+                s.tab = 3u64
+            }
+        }
+        .StopMacro(i) => if i < s.macro_names.len() {
+            let name: str = s.macro_names[i].clone()
+            if s.macro_running[i] {
+                s.macro_running[i] = false
+                s.notice = "${name} stopped."
+            } else {
+                s.notice = "${name} is not running."
+            }
+        }
+        .ClearNotice => s.notice = ""
+    }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        ui.run("Infinity Sky - Blood Prototype", W.to_f32(), H.to_f32(), make_state(), draw, on)
+    }
+}

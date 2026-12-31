@@ -1,0 +1,484 @@
+/// Headless interaction tests for the Infinity Sky Blood prototype.
+///
+/// These tests drive the real `draw` / `on` pair with `ui.Scene` and a headless
+/// `ui.Window`: stable ids, pointer activation, focus, IME commit, field edits
+/// and keyboard events. They never open a native window or touch Android APIs.
+namespace infinity_sky
+
+// ---------------------------------------------------------------------------
+// Stable id builders (mirror the key tree declared in main.blood)
+// ---------------------------------------------------------------------------
+
+priv fn nav_key(i: u64) -> str {
+    match i {
+        0u64 => "nav-home"
+        1u64 => "nav-assistant"
+        2u64 => "nav-chat"
+        3u64 => "nav-macros"
+        _ => "nav-about"
+    }
+}
+
+priv fn nav_label(i: u64) -> str {
+    match i {
+        0u64 => "Home"
+        1u64 => "Assistant"
+        2u64 => "Chat"
+        3u64 => "Macros"
+        _ => "About"
+    }
+}
+
+priv fn nav_id(key: str) -> ui.Id {
+    ui.key("root").child("sidebar").child("nav").child(key).child("action")
+}
+
+priv fn theme_switch_id() -> ui.Id {
+    ui.key("root").child("sidebar").child("sb-foot").child("theme-row").child("theme-switch").child("action")
+}
+
+priv fn content_id() -> ui.Id {
+    ui.key("root").child("main").child("body").child("wrap").child("content")
+}
+
+priv fn home_action_id(key: str) -> ui.Id {
+    content_id().child("home").child("home-hero").child("hero-actions").child(key)
+}
+
+priv fn home_seg_id(i: u64) -> ui.Id {
+    let cell = match i {
+        0u64 => "b0"
+        1u64 => "b1"
+        _ => "b2"
+    }
+    content_id().child("home").child("home-map").child("map-row").child("map-seg").child("btns").child(cell).child("action")
+}
+
+priv fn chat_head_id(key: str) -> ui.Id {
+    content_id().child("chat").child("chat-head").child("chat-head-actions").child(key)
+}
+
+priv fn quick_prompt_id(i: u64) -> ui.Id {
+    content_id().child("chat").child("chat-quick").child("quick-row").child("quick-${i}")
+}
+
+priv fn composer_id() -> ui.Id {
+    content_id().child("chat").child("chat-composer").child("composer-row").child("composer")
+}
+
+priv fn send_id() -> ui.Id {
+    content_id().child("chat").child("chat-composer").child("composer-row").child("send")
+}
+
+priv fn chat_row_id(i: u64) -> ui.Id {
+    content_id().child("chat").child("chat-transcript").child("msg-${i}")
+}
+
+priv fn chat_empty_id() -> ui.Id {
+    content_id().child("chat").child("chat-transcript").child("chat-empty")
+}
+
+priv fn listen_id() -> ui.Id {
+    content_id().child("assistant").child("assistant-hero").child("assistant-controls").child("listen")
+}
+
+priv fn voice_switch_id() -> ui.Id {
+    content_id().child("assistant").child("assistant-hero").child("assistant-controls").child("voice-pill").child("voice-switch").child("action")
+}
+
+priv fn assistant_prompt_id(i: u64) -> ui.Id {
+    content_id().child("assistant").child("assistant-panels").child("assistant-prompts").child("prompt-${i}")
+}
+
+priv fn macro_switch_id(i: u64) -> ui.Id {
+    content_id().child("macros").child("macro-list").child("macro-${i}").child("macro-top").child("switch").child("action")
+}
+
+priv fn macro_run_id(i: u64) -> ui.Id {
+    content_id().child("macros").child("macro-list").child("macro-${i}").child("macro-actions").child("run")
+}
+
+priv fn macro_stop_id(i: u64) -> ui.Id {
+    content_id().child("macros").child("macro-list").child("macro-${i}").child("macro-actions").child("stop")
+}
+
+priv fn notice_dismiss_id() -> ui.Id {
+    ui.key("root").child("main").child("notice").child("dismiss-notice")
+}
+
+priv fn about_hero_id() -> ui.Id {
+    content_id().child("about").child("about-hero")
+}
+
+// ---------------------------------------------------------------------------
+// Scene / input helpers
+// ---------------------------------------------------------------------------
+
+priv fn world() -> (State, ui.Scene<Msg>, ui.Window) {
+    let app = make_state()
+    let w = ui.Scene.open<Msg>(256u64, W.to_f32(), H.to_f32())
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, draw)
+    (move app, move w, move sh)
+}
+
+priv fn frame(mut app: State, mut w: ui.Scene<Msg>, mut sh: ui.Window) {
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, draw)
+}
+
+priv fn send_input(mut app: State, mut w: ui.Scene<Msg>, mut sh: ui.Window, ev: ui.Input) {
+    w.input_with(mut app, ev, draw, on)
+    frame(mut app, mut w, mut sh)
+}
+
+priv fn tap(mut app: State, mut w: ui.Scene<Msg>, mut sh: ui.Window, id: ui.Id) {
+    send_input(mut app, mut w, mut sh, .Activate { id })
+}
+
+priv fn focus(mut app: State, mut w: ui.Scene<Msg>, mut sh: ui.Window, id: ui.Id) {
+    send_input(mut app, mut w, mut sh, .Focus { id })
+}
+
+priv fn commit_text(mut app: State, mut w: ui.Scene<Msg>, mut sh: ui.Window, text: str) {
+    send_input(mut app, mut w, mut sh, .Commit { text: text.clone() })
+}
+
+priv fn assert_laid_out(w: ui.Scene<Msg>, id: ui.Id) {
+    let .Some(r) = w.rect_of(id) else { assert false; return }
+    assert r.w > 0.0 && r.h > 0.0
+}
+
+// ---------------------------------------------------------------------------
+// Shell / navigation
+// ---------------------------------------------------------------------------
+
+test "initial frame lays out the shell, five nav targets and seeded content" {
+    provide { ui.WindowHost } {
+        let (app, w, _) = world()
+        assert app.tab == 0u64
+        assert app.dark
+        assert app.chat_text.len() == 4u64
+        assert app.macro_names.len() == 4u64
+        assert_laid_out(w, ui.key("root").child("sidebar"))
+        assert_laid_out(w, ui.key("root").child("main").child("header"))
+        for i in 0..5u64 {
+            let id = nav_id(nav_key(i))
+            assert_laid_out(w, id)
+            assert w.a11y.speak(id).contains(nav_label(i))
+        }
+        assert_laid_out(w, theme_switch_id())
+        assert w.a11y.speak(theme_switch_id()).contains("Dark mode")
+    }
+}
+
+test "sidebar navigation switches tabs, selection and page content" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+
+        tap(mut app, mut w, mut sh, nav_id("nav-assistant"))
+        assert app.tab == 1u64
+        assert_laid_out(w, listen_id())
+        assert w.a11y.speak(nav_id("nav-assistant")).contains("selected")
+        assert !w.a11y.speak(nav_id("nav-home")).contains("selected")
+
+        tap(mut app, mut w, mut sh, nav_id("nav-chat"))
+        assert app.tab == 2u64
+        assert_laid_out(w, composer_id())
+        assert_laid_out(w, chat_row_id(0u64))
+
+        tap(mut app, mut w, mut sh, nav_id("nav-macros"))
+        assert app.tab == 3u64
+        assert_laid_out(w, macro_switch_id(0u64))
+        assert_laid_out(w, macro_run_id(0u64))
+
+        tap(mut app, mut w, mut sh, nav_id("nav-about"))
+        assert app.tab == 4u64
+        assert_laid_out(w, about_hero_id())
+
+        tap(mut app, mut w, mut sh, nav_id("nav-home"))
+        assert app.tab == 0u64
+        assert_laid_out(w, home_action_id("open-assistant"))
+        assert_laid_out(w, home_action_id("try-chat"))
+    }
+}
+
+test "home hero buttons and segmented rail navigate to the right tabs" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+
+        tap(mut app, mut w, mut sh, home_action_id("open-assistant"))
+        assert app.tab == 1u64
+        tap(mut app, mut w, mut sh, nav_id("nav-home"))
+
+        tap(mut app, mut w, mut sh, home_action_id("try-chat"))
+        assert app.tab == 2u64
+        tap(mut app, mut w, mut sh, nav_id("nav-home"))
+
+        tap(mut app, mut w, mut sh, home_seg_id(0u64))
+        assert app.tab == 1u64
+        tap(mut app, mut w, mut sh, nav_id("nav-home"))
+
+        tap(mut app, mut w, mut sh, home_seg_id(1u64))
+        assert app.tab == 2u64
+        tap(mut app, mut w, mut sh, nav_id("nav-home"))
+
+        tap(mut app, mut w, mut sh, home_seg_id(2u64))
+        assert app.tab == 3u64
+    }
+}
+
+test "theme switch toggles dark palette and checked semantics" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        let id = theme_switch_id()
+        assert app.dark
+        assert w.a11y.speak(id).contains("checked")
+
+        tap(mut app, mut w, mut sh, id)
+        assert !app.dark
+        assert !w.a11y.speak(id).contains("checked")
+
+        tap(mut app, mut w, mut sh, id)
+        assert app.dark
+        assert w.a11y.speak(id).contains("checked")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Chat composer
+// ---------------------------------------------------------------------------
+
+test "send button appends a user message and a canned reply and clears draft" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-chat"))
+
+        focus(mut app, mut w, mut sh, composer_id())
+        commit_text(mut app, mut w, mut sh, "Hello Infinity")
+        assert app.draft == "Hello Infinity"
+
+        tap(mut app, mut w, mut sh, send_id())
+        assert app.tab == 2u64
+        assert app.draft == ""
+        assert app.chat_text.len() == 6u64
+        assert app.chat_user[4u64]
+        assert !app.chat_user[5u64]
+        assert app.chat_text[4u64] == "Hello Infinity"
+        assert app.chat_text[5u64].contains("canned")
+        assert_laid_out(w, chat_row_id(4u64))
+        assert_laid_out(w, chat_row_id(5u64))
+    }
+}
+
+test "enter key sends the focused composer draft" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-chat"))
+
+        focus(mut app, mut w, mut sh, composer_id())
+        commit_text(mut app, mut w, mut sh, "Enter send")
+        send_input(mut app, mut w, mut sh, .Key { key: .Enter })
+
+        assert app.draft == ""
+        assert app.chat_text.len() == 6u64
+        assert app.chat_text[4u64] == "Enter send"
+        assert app.chat_user[4u64]
+    }
+}
+
+test "empty and whitespace-only drafts are rejected with a notice" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-chat"))
+
+        tap(mut app, mut w, mut sh, send_id())
+        assert app.chat_text.len() == 4u64
+        assert app.notice.contains("before sending")
+        assert_laid_out(w, notice_dismiss_id())
+
+        focus(mut app, mut w, mut sh, composer_id())
+        commit_text(mut app, mut w, mut sh, "   ")
+        tap(mut app, mut w, mut sh, send_id())
+        assert app.chat_text.len() == 4u64
+        assert app.draft == "   "
+        assert app.notice.contains("before sending")
+
+        tap(mut app, mut w, mut sh, notice_dismiss_id())
+        assert app.notice == ""
+    }
+}
+
+test "quick prompt chips append their canned exchanges" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-chat"))
+
+        tap(mut app, mut w, mut sh, quick_prompt_id(3u64))
+        assert app.tab == 2u64
+        assert app.chat_text.len() == 6u64
+        assert app.chat_text[4u64] == "Explain how this Blood prototype is structured."
+        assert !app.chat_user[5u64]
+
+        tap(mut app, mut w, mut sh, quick_prompt_id(0u64))
+        assert app.chat_text.len() == 8u64
+        assert app.chat_text[6u64] == "Summarize my day in three bullets."
+    }
+}
+
+test "assistant prompt buttons route into the chat flow" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-assistant"))
+
+        tap(mut app, mut w, mut sh, assistant_prompt_id(0u64))
+        assert app.tab == 2u64
+        assert app.chat_text.len() == 6u64
+        assert app.chat_text[4u64] == "Summarize my day in three bullets."
+    }
+}
+
+test "clear and restore demo conversation swap the transcript" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-chat"))
+        assert_laid_out(w, chat_row_id(0u64))
+
+        tap(mut app, mut w, mut sh, chat_head_id("clear-chat"))
+        assert app.chat_text.len() == 0u64
+        assert app.chat_user.len() == 0u64
+        assert app.notice.contains("cleared")
+        assert_laid_out(w, chat_empty_id())
+
+        tap(mut app, mut w, mut sh, chat_head_id("restore-chat"))
+        assert app.chat_text.len() == 4u64
+        assert app.chat_user.len() == 4u64
+        assert app.notice.contains("restored")
+        assert_laid_out(w, chat_row_id(0u64))
+    }
+}
+
+test "focused composer accepts commit and backspace edits before enter send" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-chat"))
+
+        focus(mut app, mut w, mut sh, composer_id())
+        commit_text(mut app, mut w, mut sh, "Hello!")
+        assert app.draft == "Hello!"
+
+        // Backspace is owned by the focused single-line field and emits the trimmed value.
+        send_input(mut app, mut w, mut sh, .Key { key: .Backspace })
+        assert app.draft == "Hello"
+
+        send_input(mut app, mut w, mut sh, .Key { key: .Enter })
+        assert app.draft == ""
+        assert app.chat_text[4u64] == "Hello"
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Assistant simulation
+// ---------------------------------------------------------------------------
+
+test "listening and voice reply switches update local state and notice" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-assistant"))
+
+        assert !app.listening
+        assert app.voice
+        let voice = voice_switch_id()
+        assert w.a11y.speak(voice).contains("checked")
+
+        tap(mut app, mut w, mut sh, listen_id())
+        assert app.listening
+        assert app.notice.contains("Listening simulation started")
+
+        tap(mut app, mut w, mut sh, voice)
+        assert !app.voice
+        assert app.notice.contains("Voice replies off")
+        assert !w.a11y.speak(voice).contains("checked")
+
+        tap(mut app, mut w, mut sh, voice)
+        assert app.voice
+        assert app.notice.contains("Voice replies on")
+
+        tap(mut app, mut w, mut sh, listen_id())
+        assert !app.listening
+        assert app.notice.contains("stopped")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Macro deck
+// ---------------------------------------------------------------------------
+
+test "macro run, duplicate run, stop and toggle flows update state" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-macros"))
+
+        assert app.macro_enabled[0u64]
+        assert !app.macro_running[0u64]
+
+        tap(mut app, mut w, mut sh, macro_run_id(0u64))
+        assert app.macro_running[0u64]
+        assert app.notice.contains("is running")
+
+        tap(mut app, mut w, mut sh, macro_run_id(0u64))
+        assert app.macro_running[0u64]
+        assert app.notice.contains("already running")
+
+        tap(mut app, mut w, mut sh, macro_stop_id(0u64))
+        assert !app.macro_running[0u64]
+        assert app.notice.contains("stopped")
+
+        // Disabling an idle macro reports the disabled state.
+        tap(mut app, mut w, mut sh, macro_switch_id(0u64))
+        assert !app.macro_enabled[0u64]
+        assert app.notice.contains("disabled")
+
+        // Running a disabled macro is rejected without entering the running state.
+        tap(mut app, mut w, mut sh, macro_run_id(0u64))
+        assert !app.macro_running[0u64]
+        assert app.notice.contains("before running")
+
+        // Re-enable, run, then disable while running: the macro must stop too.
+        tap(mut app, mut w, mut sh, macro_switch_id(0u64))
+        assert app.macro_enabled[0u64]
+        tap(mut app, mut w, mut sh, macro_run_id(0u64))
+        assert app.macro_running[0u64]
+        tap(mut app, mut w, mut sh, macro_switch_id(0u64))
+        assert !app.macro_enabled[0u64]
+        assert !app.macro_running[0u64]
+        assert app.notice.contains("disabled and stopped")
+    }
+}
+
+test "macro deck reducer handles initially disabled routines by dispatch" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-macros"))
+        assert !app.macro_enabled[2u64]
+
+        ui.dispatch_with(mut w, mut app, .RunMacro(2u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert !app.macro_running[2u64]
+        assert app.notice.contains("before running")
+
+        ui.dispatch_with(mut w, mut app, .ToggleMacro(2u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert app.macro_enabled[2u64]
+
+        ui.dispatch_with(mut w, mut app, .RunMacro(2u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert app.macro_running[2u64]
+
+        ui.dispatch_with(mut w, mut app, .ToggleMacro(2u64), draw, on)
+        frame(mut app, mut w, mut sh)
+        assert !app.macro_enabled[2u64]
+        assert !app.macro_running[2u64]
+        assert app.notice.contains("disabled and stopped")
+    }
+}

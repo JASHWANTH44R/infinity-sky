@@ -1,0 +1,119 @@
+name: Blood Prototype CI
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'blood-prototype/**'
+      - '.github/workflows/blood-prototype.yml'
+  pull_request:
+    paths:
+      - 'blood-prototype/**'
+      - '.github/workflows/blood-prototype.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BLOOD_VERSION: 0.0.28
+  BLOOD_ARCHIVE: blood-0.0.28-linux-x86_64.tar.gz
+  BLOOD_URL: https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz
+  BLOOD_SHA256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+  # Run the exact pinned release binary directly and never download or switch toolchains.
+  BLOOD_TOOLCHAIN: local
+  BLOOD_TOOLCHAIN_AUTO: "0"
+  # Keep the clang that `ui` supports on Linux (the runner image's default clang is 18).
+  BLOOD_CC: clang-20
+
+jobs:
+  blood-prototype:
+    name: Blood prototype (check, lint, test, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang 20 and Linux desktop development headers
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg
+          curl -fsSL --retry 5 --retry-delay 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
+            | sudo gpg --dearmor --yes -o /etc/apt/trusted.gpg.d/llvm-snapshot.gpg
+          echo "deb [signed-by=/etc/apt/trusted.gpg.d/llvm-snapshot.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-20 main" \
+            | sudo tee /etc/apt/sources.list.d/llvm-20.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-20 lld-20 libclang-rt-20-dev \
+            libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev \
+            libfreetype-dev libharfbuzz-dev libfontconfig1-dev libdbus-1-dev
+          clang-20 --version
+          ld.lld-20 --version
+
+      - name: Install pinned Blood 0.0.28 toolchain
+        run: |
+          set -euo pipefail
+          tools_dir="$RUNNER_TEMP/blood-toolchain"
+          download_dir="$RUNNER_TEMP/blood-download"
+          archive="$download_dir/$BLOOD_ARCHIVE"
+          rm -rf "$tools_dir" "$download_dir"
+          mkdir -p "$tools_dir" "$download_dir"
+          curl -fsSL --retry 5 --retry-delay 3 -o "$archive" "$BLOOD_URL"
+          echo "${BLOOD_SHA256}  ${archive}" | sha256sum -c -
+          tar --no-same-owner -xzf "$archive" -C "$tools_dir"
+          # Release archive extracts `blood`, `blood-dev`, `std-store/`, `share/` and licenses at its root.
+          test -x "$tools_dir/blood"
+          test -d "$tools_dir/std-store"
+          "$tools_dir/blood" --version
+          echo "$tools_dir" >> "$GITHUB_PATH"
+          echo "BLOOD_STD_STORE=$tools_dir/std-store" >> "$GITHUB_ENV"
+
+      - name: Lock and fetch package dependencies
+        working-directory: blood-prototype
+        run: |
+          set -euo pipefail
+          blood pkg lock
+          blood pkg fetch
+          test -f package.lock
+
+      - name: Blood check
+        if: always()
+        working-directory: blood-prototype
+        run: |
+          set -o pipefail
+          blood check 2>&1 | tee "$RUNNER_TEMP/blood-check.log"
+
+      - name: Blood lint
+        if: always()
+        working-directory: blood-prototype
+        run: |
+          set -o pipefail
+          blood lint . 2>&1 | tee "$RUNNER_TEMP/blood-lint.log"
+
+      - name: Blood test
+        if: always()
+        working-directory: blood-prototype
+        run: |
+          set -o pipefail
+          blood test 2>&1 | tee "$RUNNER_TEMP/blood-test.log"
+
+      - name: Blood build entry binary
+        if: always()
+        working-directory: blood-prototype
+        run: |
+          set -o pipefail
+          blood build infinity_sky.main -o "$RUNNER_TEMP/infinity-sky-blood" 2>&1 | tee "$RUNNER_TEMP/blood-build.log"
+          ls -l "$RUNNER_TEMP/infinity-sky-blood"
+
+      - name: Upload package.lock and Blood logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blood-prototype-evidence
+          path: |
+            blood-prototype/package.lock
+            ${{ runner.temp }}/blood-*.log
+          if-no-files-found: ignore
+          retention-days: 14
