@@ -149,7 +149,7 @@ Android APK workflows.
 
 ## Relation to the Android app
 
-The production app is the Kotlin + Jetpack Compose Infinity Sky build (v4.6.4 at the time of writing);
+The production app is the Kotlin + Jetpack Compose Infinity Sky build (v4.6.5 at the time of writing);
 its About content, colors, versioning, signing workflow and GitHub Releases are unchanged by this
 package. Blood is pre-alpha and does not yet support Android's production system services, so this
 prototype validates the language, the UI model and the interaction design headlessly rather than

@@ -856,7 +856,7 @@ priv fn draw_about(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
             v.text("title", "About this prototype", txt_st(mut v, pal.text, 14.0, ui.FACE_SEMIBOLD))
             feature_line(mut v, "f0", "Standalone package infinity_sky_blood · Blood toolchain 0.0.28", pal.accent, list_st)
             feature_line(mut v, "f1", "Desktop UI only; no Android system services are connected.", pal.accent, list_st)
-            feature_line(mut v, "f2", "The shipped Android app remains Kotlin + Jetpack Compose, Infinity Sky v4.6.4.", pal.accent, list_st)
+            feature_line(mut v, "f2", "The shipped Android app remains Kotlin + Jetpack Compose, Infinity Sky v4.6.5.", pal.accent, list_st)
             feature_line(mut v, "f3", "This package is a proof of concept, not a full Blood rewrite.", pal.accent, list_st)
         }
         v.text_box("about-copy", "© 2026 Infinity Sky. All Rights Reserved.", .Fill, .Hug, v.style(ui.Style { color: .Some(pal.subtle), font: ui.Font.sized(11.0, ui.FACE_REGULAR), text_align: .Some(.Center) }))

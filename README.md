@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="docs/Infinity-Sky-Thumbnail.png" alt="Infinity Sky v4.6.4" width="420" />
+<img src="docs/Infinity-Sky-Thumbnail.png" alt="Infinity Sky v4.6.5" width="420" />
 
-# Infinity Sky (`v4.6.4`)
+# Infinity Sky (`v4.6.5`)
 
 **Live 3D Voice & Screen AI Companion for Android**
 
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026–36)-3DDC84?logo=android&logoColor=white)](#build-from-source)
-[![Version](https://img.shields.io/badge/Release-v4.6.4%20(build%2071)-8B5CF6)](#release-notes)
+[![Version](https://img.shields.io/badge/Release-v4.6.5%20(build%2072)-8B5CF6)](#release-notes)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-322%2F322%20passed-16A34A)](#verification)
 
 Kotlin + Jetpack Compose native Android assistant (`ai.infinitysky.agent`) combining **real-time Gemini Live duplex voice**, **6 Blender Cycles 3D companions**, **universal zero-hardcoding voice screen control**, **on-device OCR/segmentation & LiteRT-LM support**, **SQLite WAL memory**, and a **local loopback MCP bridge**.
@@ -80,7 +80,7 @@ Google Play Protect locks that toggle whenever **any** cellular call or VoIP/mic
 1. End all phone / WhatsApp / Telegram calls.
 2. Close/stop any active **Infinity Sky Live Voice Call** until the **green mic dot** disappears from the top-right status bar.
 3. Open **Play Store → Profile icon → Play Protect → Settings gear → Turn off "Scan apps with Play Protect"**.
-4. Install **`Infinity-Sky-v4.6.4.apk`** (allow *"Install unknown apps"* from your source if asked).
+4. Install **`Infinity-Sky-v4.6.5.apk`** (allow *"Install unknown apps"* from your source if asked).
 5. *(Recommended)* Turn **Scan apps with Play Protect** back **ON** afterward.
 
 ### Why `"Restricted setting"` / Missing `⋮` Three Dots Happens on Android 13–16
@@ -92,7 +92,7 @@ Android checks `PackageInstaller.PackageSource` and hides the top-right **`⋮ �
 
 > On some **Android 15/16** OEM builds, the `⋮` menu is hidden entirely for raw file-manager sideloads. In that case, uninstall and install via a Play Store session installer (e.g., **SAI** or **APKMirror Installer**) or via computer:
 > ```bash
-> adb install -r Infinity-Sky-v4.6.4.apk
+> adb install -r Infinity-Sky-v4.6.5.apk
 > ```
 
 ---
@@ -103,7 +103,7 @@ Defined in [`app/build.gradle.kts`](app/build.gradle.kts):
 
 | Flavor | Screen Control / Accessibility | SMS / Notification Reader | Best For |
 | --- | --- | --- | --- |
-| **`sideload`** | Yes | Yes | Full autonomous phone control (`Infinity-Sky-v4.6.4.apk`) |
+| **`sideload`** | Yes | Yes | Full autonomous phone control (`Infinity-Sky-v4.6.5.apk`) |
 | **`voiceLite`** | No | No | Direct WhatsApp/Telegram sharing with zero Play Protect EFP or Restricted Settings blocks |
 | **`playStore`** | No | No | Google Play AAB compliance (bundles 16 KB-aligned `liblitertlm_jni.so`) |
 
@@ -183,6 +183,14 @@ model inference or APK output, and its CI workflow does not touch the Android de
 
 ## Release Notes
 
+### `v4.6.5` (`versionCode = 72`)
+- Maintenance release: the Android feature set is unchanged from `v4.6.4`, including the Material 3 redesign, the Infinity Sky cloud-infinity logo, and Macros on the Home tab.
+- Added the `4.6.5` entry to About → Version History; App Info reads `4.6.5` / build `72` from `BuildConfig`.
+- Rebuilt both release flavors (`sideload` and `voiceLite`) through the `Infinity Sky Release APK` GitHub Actions workflow with 16 KB alignment and signature checks.
+- Outside the APK, the repository now includes the standalone pre-alpha [`blood-prototype/`](blood-prototype/README.md) proof of concept with 20 headless tests and a real Vulkan-rendered CI screenshot artifact.
+
+See [`RELEASE-4.6.5.md`](RELEASE-4.6.5.md) for release details and SHA-256 checksums.
+
 ### `v4.6.4` (`versionCode = 71`)
 - Replaced the app logo with the Infinity Sky cloud-infinity mark: new adaptive launcher icon, regenerated legacy round/launcher mipmaps, themed monochrome icon, status-bar notification glyph and About screen emblem.
 - Upgraded the app to Material 3: full type scale, shared shape scale, filled surface/container/inverse color roles, and dynamic system-bar icon contrast.
@@ -210,7 +218,7 @@ Latest build (`./gradlew testSideloadDebugUnitTest testSideloadReleaseUnitTest a
 - `testSideloadDebugUnitTest`: **57 suites, 322 tests, 0 failures, 0 errors, 0 skipped**
 - `testSideloadReleaseUnitTest`: **57 suites, 322 tests, 0 failures, 0 errors, 0 skipped**
 - `lintVitalSideloadRelease` + `minifySideloadReleaseWithR8` + `assembleSideloadRelease`: **BUILD SUCCESSFUL**
-- `zipalign -c -P 16 -v 4 Infinity-Sky-v4.6.4.apk`: **Verification successful** (all 4 ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`)
+- `zipalign -c -P 16 -v 4 Infinity-Sky-v4.6.5.apk`: **Verification successful** (all 4 ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`)
 - `apksigner`: Valid v2 signature (built with local Android debug certificate; `testOnly` and `debuggable` are not set).
 
 > **Note:** Tested via JUnit/Robolectric unit tests and static APK verification (`aapt2`, `zipalign`, `apksigner`). Not yet live-tested across physical Android 15/16 devices from every OEM.

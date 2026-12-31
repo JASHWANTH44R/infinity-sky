@@ -220,6 +220,15 @@ data class AboutVersionEntry(
 object AboutVersions {
     val entries: List<AboutVersionEntry> = listOf(
         AboutVersionEntry(
+            version = "4.6.5",
+            headline = "Release refresh & verification",
+            highlights = listOf(
+                "Maintenance release with the Material 3 redesign, new Infinity Sky logo and automation feature set from 4.6.4.",
+                "Rebuilt and verified by the GitHub Actions release workflow with 16 KB alignment and APK signature checks.",
+                "Refreshed version history and release documentation for 4.6.5."
+            )
+        ),
+        AboutVersionEntry(
             version = "4.6.4",
             headline = "Material 3 redesign & new Infinity Sky logo",
             highlights = listOf(
