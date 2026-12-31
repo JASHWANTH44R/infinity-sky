@@ -260,7 +260,13 @@ priv fn seg_cell(mut v: ui.View<Msg>, key: str, label: str, w: f32, selected: bo
     }
 }
 
-priv fn seg_bar3(mut v: ui.View<Msg>, key: str, a: str, b: str, c: str, sel: u64, item_w: f32, pal: ui.Theme, move ma: Msg, move mb: Msg, move mc: Msg) {
+priv struct SegLabels {
+    a: str
+    b: str
+    c: str
+}
+
+priv fn seg_bar3(mut v: ui.View<Msg>, key: str, labels: SegLabels, sel: u64, item_w: f32, pal: ui.Theme, move ma: Msg, move mb: Msg, move mc: Msg) {
     let w = item_w * 3.0 + 6.0
     let shell = v.style(ui.Style {
         bg: .Some(pal.bg)
@@ -278,9 +284,9 @@ priv fn seg_bar3(mut v: ui.View<Msg>, key: str, a: str, b: str, c: str, sel: u64
             }
         }
         v.row("btns", ui.Box { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
-            seg_cell(mut v, "b0", a, item_w, sel == 0u64, pal, move ma)
-            seg_cell(mut v, "b1", b, item_w, sel == 1u64, pal, move mb)
-            seg_cell(mut v, "b2", c, item_w, sel == 2u64, pal, move mc)
+            seg_cell(mut v, "b0", labels.a, item_w, sel == 0u64, pal, move ma)
+            seg_cell(mut v, "b1", labels.b, item_w, sel == 1u64, pal, move mb)
+            seg_cell(mut v, "b2", labels.c, item_w, sel == 2u64, pal, move mc)
         }
     }
 }
@@ -498,7 +504,7 @@ priv fn draw_home(s: State, pal: ui.Theme, mut v: ui.View<Msg>) {
             v.text("map-title", "Explore the workspace", head_st)
             v.text_box("map-body", "The sidebar drives all five screens. Use this segmented rail to jump straight into an interactive surface.", .Fill, .Hug, body_st)
             v.row("map-row", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
-                seg_bar3(mut v, "map-seg", "Assistant", "Chat", "Macros", 99u64, 132.0, pal, .SelectTab(1), .SelectTab(2), .SelectTab(3))
+                seg_bar3(mut v, "map-seg", SegLabels { a: "Assistant", b: "Chat", c: "Macros" }, 99u64, 132.0, pal, .SelectTab(1), .SelectTab(2), .SelectTab(3))
                 v.text("map-hint", "Jump to a tab", txt_st(mut v, pal.subtle, 10.5, ui.FACE_REGULAR))
             }
         }

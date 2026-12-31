@@ -309,7 +309,7 @@ test "empty and whitespace-only drafts are rejected with a notice" {
     }
 }
 
-test "quick prompt chips append their canned exchanges" {
+test "quick prompt chip three appends its canned exchange" {
     provide { ui.WindowHost } {
         let (app, w, sh) = world()
         tap(mut app, mut w, mut sh, nav_id("nav-chat"))
@@ -318,11 +318,23 @@ test "quick prompt chips append their canned exchanges" {
         assert app.tab == 2u64
         assert app.chat_text.len() == 6u64
         assert app.chat_text[4u64] == "Explain how this Blood prototype is structured."
+        assert app.chat_user[4u64]
         assert !app.chat_user[5u64]
+        assert app.chat_text[5u64].contains("canned response")
+    }
+}
+
+test "quick prompt chip zero appends its canned exchange" {
+    provide { ui.WindowHost } {
+        let (app, w, sh) = world()
+        tap(mut app, mut w, mut sh, nav_id("nav-chat"))
 
         tap(mut app, mut w, mut sh, quick_prompt_id(0u64))
-        assert app.chat_text.len() == 8u64
-        assert app.chat_text[6u64] == "Summarize my day in three bullets."
+        assert app.tab == 2u64
+        assert app.chat_text.len() == 6u64
+        assert app.chat_text[4u64] == "Summarize my day in three bullets."
+        assert app.chat_user[4u64]
+        assert !app.chat_user[5u64]
     }
 }
 
