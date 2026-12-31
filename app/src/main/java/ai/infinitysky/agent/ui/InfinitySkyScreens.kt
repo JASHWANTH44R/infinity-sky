@@ -149,6 +149,8 @@ import ai.infinitysky.agent.capabilities.InfinitySkyMacro
 import ai.infinitysky.agent.core.AgentMode
 import ai.infinitysky.agent.core.BrainProviderType
 import ai.infinitysky.agent.core.AgentPrefs
+import ai.infinitysky.agent.core.GoogleAuthManager
+import ai.infinitysky.agent.core.GoogleAuthOutcome
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -1114,8 +1116,8 @@ fun PermissionsScreen(
 }
 
 /**
- * Screen 1 — Google AI Studio (Gemini API) Setup (Step 1 of 4)
- * Frontend focuses exclusively on Google AI Studio / Gemini API.
+ * Screen 1 — Google Sign-In Setup (Step 1 of 4)
+ * Frontend focuses exclusively on Google Sign-In / Gemini (no API key paste).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1128,68 +1130,48 @@ fun VoiceSetupScreen(
     onSkip: () -> Unit
 ) {
     val context = LocalContext.current
-    val uiScope = rememberCoroutineScope()
-    var keyInput by rememberSaveable { mutableStateOf("") }
-    var lastAutoDetectedKey by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var statusError by remember { mutableStateOf(false) }
+    var accountConnected by remember { mutableStateOf(AgentPrefs.isGoogleAccountConnected(context)) }
+    var accountEmail by remember { mutableStateOf(AgentPrefs.getGoogleAccountEmail(context)) }
 
     var showSpeakerPicker by remember { mutableStateOf(false) }
     var pickerKind by remember { mutableStateOf(DetectedKeyKind.GEMINI) }
     var pickerKey by remember { mutableStateOf("") }
     var pickerSpeakers by remember { mutableStateOf<List<SpeakerOption>>(emptyList()) }
 
-    fun triggerConnect(rawInput: String, manualTap: Boolean) {
-        val cleaned = SmartVoiceKeyHub.cleanPastedKey(rawInput)
-        if (cleaned.isEmpty()) {
-            if (manualTap) {
-                statusError = true
-                statusText = "Paste a Google AI Studio (Gemini) API key (AIza… or AQ.…) first."
-            }
-            return
-        }
-        if (busy) return
-        val detected = SmartVoiceKeyHub.detectProvider(cleaned)
-        if (detected != DetectedKeyKind.GEMINI) {
-            if (manualTap) {
-                statusError = true
-                statusText = "Please paste a Google AI Studio (Gemini) API key starting with AIza… or AQ.…."
-            }
-            return
-        }
-        if (!manualTap && cleaned == lastAutoDetectedKey) return
-
-        lastAutoDetectedKey = cleaned
-        busy = true
+    fun openGeminiVoicePicker(email: String) {
+        // Gemini credentials come from the signed-in Google account; no API key is stored.
+        AgentPrefs.setBrainProvider(context, BrainProviderType.GEMINI_FREE)
+        AgentPrefs.setCartesiaEnabled(context, false)
+        AgentPrefs.setCloudNeuralTtsEnabled(context, true)
+        AgentPrefs.setActiveVoiceProvider(context, "gemini")
+        pickerKind = DetectedKeyKind.GEMINI
+        pickerKey = ""
+        pickerSpeakers = SmartVoiceKeyHub.GEMINI_SPEAKERS
         statusError = false
-        statusText = "Connecting to Google AI Studio — loading Gemini voices…"
-        uiScope.launch {
-            val res = withContext(Dispatchers.IO) {
-                SmartVoiceKeyHub.verifyAndLoadSpeakers(context, cleaned)
-            }
-            busy = false
-            statusError = !res.ok
-            if (res.ok) {
-                // Keep Google AI Studio / Gemini as primary active frontend provider
-                AgentPrefs.setCartesiaEnabled(context, false)
-                AgentPrefs.setActiveVoiceProvider(context, "gemini")
-                val geminiVoices = res.speakers.ifEmpty { SmartVoiceKeyHub.GEMINI_SPEAKERS }
-                statusText = "Google AI Studio connected! Pick your Gemini voice."
-                pickerKind = DetectedKeyKind.GEMINI
-                pickerKey = cleaned
-                pickerSpeakers = geminiVoices
-                showSpeakerPicker = true
-            } else {
-                statusText = res.message
-            }
-        }
+        statusText = "Google connected" + (if (email.isNotBlank()) " as $email" else "") +
+            ". Pick your Gemini voice."
+        showSpeakerPicker = true
     }
 
-    LaunchedEffect(keyInput) {
-        val cleaned = SmartVoiceKeyHub.cleanPastedKey(keyInput)
-        if (SmartVoiceKeyHub.detectProvider(cleaned) == DetectedKeyKind.GEMINI && cleaned != lastAutoDetectedKey) {
-            triggerConnect(cleaned, manualTap = false)
+    val googleAuth = rememberGoogleAuthFlow(verifyGemini = true) { outcome ->
+        when (outcome) {
+            is GoogleAuthOutcome.Success -> {
+                accountConnected = true
+                accountEmail = outcome.email
+                openGeminiVoicePicker(outcome.email)
+            }
+            is GoogleAuthOutcome.NeedsResolution -> {
+                statusError = true
+                statusText = "Google needs permission to continue. Tap Continue with Google again."
+            }
+            is GoogleAuthOutcome.Failure -> {
+                accountConnected = AgentPrefs.isGoogleAccountConnected(context)
+                accountEmail = AgentPrefs.getGoogleAccountEmail(context)
+                statusError = true
+                statusText = outcome.message
+            }
         }
     }
 
@@ -1211,7 +1193,7 @@ fun VoiceSetupScreen(
             OnboardingStepHeader(
                 currentStep = 1,
                 totalSteps = 4,
-                label = "API Setup",
+                label = "Google Account",
                 onBack = onBack
             )
 
@@ -1220,14 +1202,14 @@ fun VoiceSetupScreen(
             InfinitySkyRobotCompanion(
                 modifier = Modifier.size(118.dp),
                 characterId = characterId,
-                orbState = if (busy) VoiceOrbState.THINKING else VoiceOrbState.IDLE,
+                orbState = if (googleAuth.busy) VoiceOrbState.THINKING else VoiceOrbState.IDLE,
                 greetingLabel = "Hi!"
             )
 
             Spacer(modifier = Modifier.height(18.dp))
 
             Text(
-                text = "Google AI Studio API",
+                text = "Sign in with Google",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
@@ -1236,7 +1218,7 @@ fun VoiceSetupScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Add your free Google AI Studio (Gemini) API key to power Gemini intelligence, live voice, and natural speech.",
+                text = "Connect your Google account to power Gemini intelligence, live voice, and natural speech — no API key to paste or store.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -1255,61 +1237,30 @@ fun VoiceSetupScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OutlinedTextField(
-                        value = keyInput,
-                        onValueChange = { keyInput = it },
-                        label = { Text("Google AI Studio (Gemini) API key") },
-                        placeholder = { Text("AIza… or AQ.…") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { triggerConnect(keyInput, manualTap = true) })
-                    )
-
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.pressBounce {
-                                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                if (clipText.isNotBlank()) {
-                                    keyInput = clipText
-                                    triggerConnect(clipText, manualTap = true)
-                                } else {
-                                    statusError = true
-                                    statusText = "Clipboard is empty — copy your Gemini key first."
-                                }
-                            }
-                        ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(if (accountConnected) SoftGreen else MaterialTheme.colorScheme.outline)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Paste key",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                text = if (accountConnected) "Google account connected" else "Google account not connected",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.pressBounce {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
-                        ) {
                             Text(
-                                text = "Get Gemini API key",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                text = if (accountConnected) {
+                                    accountEmail.ifBlank { "Signed in with Google" }
+                                } else {
+                                    "You'll be asked to allow Gemini API access."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (accountConnected) SoftGreen else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -1323,7 +1274,7 @@ fun VoiceSetupScreen(
                     }
 
                     Text(
-                        text = "One free key from Google AI Studio unlocks Gemini Live calls, chat, and 30 Gemini voices — no card required.",
+                        text = "One tap with Google unlocks Gemini Live calls, chat, and 30 Gemini voices. Your password and API keys never touch Infinity Sky.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1351,25 +1302,68 @@ fun VoiceSetupScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Button(
-                onClick = { triggerConnect(keyInput, manualTap = true) },
-                enabled = !busy,
+                onClick = {
+                    if (accountConnected) {
+                        openGeminiVoicePicker(accountEmail)
+                    } else {
+                        googleAuth.signIn()
+                    }
+                },
+                enabled = !googleAuth.busy,
                 shape = RoundedCornerShape(26.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
             ) {
                 Text(
-                    text = if (busy) "Connecting to Google AI Studio…" else "Connect Gemini API",
+                    text = when {
+                        googleAuth.busy -> "Connecting to Google…"
+                        accountConnected -> "Choose Gemini Voice"
+                        else -> "Continue with Google"
+                    },
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
-            TextButton(onClick = onSkip) {
-                Text(
-                    text = "Skip for now",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (accountConnected) {
+                    TextButton(
+                        onClick = { googleAuth.reconnect() },
+                        enabled = !googleAuth.busy,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = "Reconnect",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(
+                        onClick = { googleAuth.switchAccount() },
+                        enabled = !googleAuth.busy,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = "Switch account",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = onSkip,
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Text(
+                        text = "Skip for now",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -1381,10 +1375,8 @@ fun VoiceSetupScreen(
             pickerSpeakers = pickerSpeakers,
             voiceLanguage = voiceLanguage,
             onDismiss = { showSpeakerPicker = false },
-            onConfirmed = { chosen, greeting ->
+            onConfirmed = { _, greeting ->
                 showSpeakerPicker = false
-                keyInput = ""
-                lastAutoDetectedKey = ""
                 onComplete(greeting)
             }
         )
@@ -1479,7 +1471,7 @@ private fun SpeakerPickerBottomSheet(
             OutlinedTextField(
                 value = pickerSearch,
                 onValueChange = { pickerSearch = it },
-                label = { Text("Search Gemini voice (Zephyr, Kore, warm…)") },
+                label = { Text("Search ${pickerKind.label} voice (Zephyr, Kore, warm…)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1586,15 +1578,26 @@ private fun SpeakerPickerBottomSheet(
                                     }
                                     uiScope.launch {
                                         val (wav, err) = withContext(Dispatchers.IO) {
-                                            SmartVoiceKeyHub.synthesizePreviewToFile(
-                                                context = context,
-                                                apiKey = pickerKey,
-                                                speaker = sp,
-                                                sampleText = sample,
-                                                languageTag = voiceLanguage.wireValue,
-                                                speed = speedChoice,
-                                                volume = volumeChoice
-                                            )
+                                            // Gemini previews use the in-memory Google OAuth token; the
+                                            // accessor refreshes it off the main thread when needed.
+                                            val previewKey = if (pickerKind == DetectedKeyKind.GEMINI) {
+                                                AgentPrefs.getGeminiAccessToken(context)
+                                            } else {
+                                                pickerKey
+                                            }
+                                            if (pickerKind == DetectedKeyKind.GEMINI && previewKey.isBlank()) {
+                                                null to "Google session expired. Reconnect your Google account in Settings → AI, then try again."
+                                            } else {
+                                                SmartVoiceKeyHub.synthesizePreviewToFile(
+                                                    context = context,
+                                                    apiKey = previewKey,
+                                                    speaker = sp,
+                                                    sampleText = sample,
+                                                    languageTag = voiceLanguage.wireValue,
+                                                    speed = speedChoice,
+                                                    volume = volumeChoice
+                                                )
+                                            }
                                         }
                                         if (wav != null) {
                                             SmartVoiceKeyHub.playPreviewFileOnMain(wav) {
@@ -1631,7 +1634,11 @@ private fun SpeakerPickerBottomSheet(
                     .pressBounce {
                         SmartVoiceKeyHub.stopPreview()
                         previewingSpeakerId = null
-                        SmartVoiceKeyHub.applyAndActivateSelection(context, pickerKey, chosen)
+                        if (pickerKind == DetectedKeyKind.GEMINI) {
+                            SmartVoiceKeyHub.activateGeminiSpeaker(context, chosen)
+                        } else {
+                            SmartVoiceKeyHub.applyAndActivateSelection(context, pickerKey, chosen)
+                        }
                         val greeting = if (voiceLanguage == VoiceLanguagePref.HI_IN) {
                             "सेट हो गया! अब मैं ${chosen.name} की आवाज़ में बोल रहा हूँ।"
                         } else {
@@ -1815,12 +1822,12 @@ fun ConnectedHomeScreen(
     var ownerRoleInput by remember { mutableStateOf(AgentPrefs.getOwnerRole(context)) }
     var customInstructionsInput by remember { mutableStateOf(AgentPrefs.getCustomInstructions(context)) }
     var selectedBrainProvider by remember { mutableStateOf(AgentPrefs.getBrainProvider(context)) }
-    var brainApiKeyInput by remember { mutableStateOf(AgentPrefs.getBrainApiKey(context)) }
     var localLlmUrlInput by remember { mutableStateOf(AgentPrefs.getLocalLlmUrl(context)) }
-    var smartKeyInput by remember { mutableStateOf("") }
-    var lastAutoDetectedKey by remember { mutableStateOf("") }
-    var smartKeyBusy by remember { mutableStateOf(false) }
-    var smartKeyStatus by remember { mutableStateOf<String?>(null) }
+    var googleConnected by remember { mutableStateOf(AgentPrefs.isGoogleAccountConnected(context)) }
+    var googleEmail by remember { mutableStateOf(AgentPrefs.getGoogleAccountEmail(context)) }
+    var googleName by remember { mutableStateOf(AgentPrefs.getGoogleAccountName(context)) }
+    var googleSigningOut by remember { mutableStateOf(false) }
+    var googleStatus by remember { mutableStateOf<String?>(null) }
     var activeVoiceBadge by remember { mutableStateOf(AgentPrefs.frontendVoiceSummary(context)) }
     var expandAdvancedBrain by remember { mutableStateOf(false) }
     var expandAdvancedConnection by remember { mutableStateOf(false) }
@@ -2348,73 +2355,78 @@ fun ConnectedHomeScreen(
                             }
                         }
                     } // end MCP card
-                    // Card 2: Gemini API Key & Smart Voice
+                    // Card 2: Google Account (Gemini) & Voice
                 if (page == PrefPage.AI) {
-                // Shared background helper that cleans, detects & verifies Google AI Studio (Gemini API) keys
-                fun triggerSmartVoiceConnect(rawKeyInput: String, manualTap: Boolean) {
-                    val cleaned = SmartVoiceKeyHub.cleanPastedKey(rawKeyInput)
-                    if (cleaned.isEmpty()) {
-                        if (manualTap) {
-                            smartKeyStatus = "Paste a Google AI Studio (Gemini) API key first."
-                        }
-                        return
-                    }
-                    if (smartKeyBusy) return
-                    val detected = SmartVoiceKeyHub.detectProvider(cleaned)
-                    if (detected != DetectedKeyKind.GEMINI) {
-                        if (manualTap) {
-                            smartKeyStatus = "Please paste a Google AI Studio (Gemini) key (AIza… or AQ.…)."
-                        }
-                        return
-                    }
-                    if (!manualTap && cleaned == lastAutoDetectedKey) return
+                fun openGeminiVoicePicker(email: String) {
+                    // Gemini credentials come from the signed-in Google account; no key is stored.
+                    AgentPrefs.setBrainProvider(context, BrainProviderType.GEMINI_FREE)
+                    AgentPrefs.setCartesiaEnabled(context, false)
+                    AgentPrefs.setCloudNeuralTtsEnabled(context, true)
+                    AgentPrefs.setActiveVoiceProvider(context, "gemini")
+                    val geminiSpeakers = SmartVoiceKeyHub.GEMINI_SPEAKERS
+                    pickerKind = DetectedKeyKind.GEMINI
+                    pickerKey = ""
+                    pickerSpeakers = geminiSpeakers
+                    pickerSearch = ""
+                    pickerFilterTag = "All"
+                    pickerError = null
+                    val existingId = AgentPrefs.getGeminiVoiceName(context)
+                    pickerSelected = geminiSpeakers.firstOrNull { it.id == existingId } ?: geminiSpeakers.first()
+                    selectedBrainProvider = AgentPrefs.getBrainProvider(context)
+                    activeVoiceBadge = AgentPrefs.frontendVoiceSummary(context)
+                    googleConnected = AgentPrefs.isGoogleAccountConnected(context)
+                    googleEmail = AgentPrefs.getGoogleAccountEmail(context)
+                    googleName = AgentPrefs.getGoogleAccountName(context)
+                    googleStatus = "Google connected" + (if (email.isNotBlank()) " as $email" else "") +
+                        ". Pick your Gemini voice."
+                    showSpeakerPicker = true
+                }
 
-                    lastAutoDetectedKey = cleaned
-                    smartKeyBusy = true
-                    smartKeyStatus = "Connecting to Google AI Studio…"
-                    uiScope.launch {
-                        val res = withContext(Dispatchers.IO) {
-                            SmartVoiceKeyHub.verifyAndLoadSpeakers(context, cleaned)
+                val googleAuth = rememberGoogleAuthFlow(verifyGemini = true) { outcome ->
+                    when (outcome) {
+                        is GoogleAuthOutcome.Success -> {
+                            googleConnected = true
+                            googleEmail = outcome.email
+                            googleName = outcome.displayName
+                            openGeminiVoicePicker(outcome.email)
                         }
-                        smartKeyBusy = false
-                        if (res.ok) {
-                            AgentPrefs.setCartesiaEnabled(context, false)
-                            AgentPrefs.setActiveVoiceProvider(context, "gemini")
-                            val geminiSpeakers = res.speakers.ifEmpty { SmartVoiceKeyHub.GEMINI_SPEAKERS }
-                            pickerKind = DetectedKeyKind.GEMINI
-                            pickerKey = cleaned
-                            pickerSpeakers = geminiSpeakers
-                            pickerSearch = ""
-                            pickerFilterTag = "All"
-                            pickerError = null
-                            val existingId = AgentPrefs.getGeminiVoiceName(context)
-                            pickerSelected = geminiSpeakers.firstOrNull { it.id == existingId } ?: geminiSpeakers.first()
-                            smartKeyStatus = "Google AI Studio connected! Pick your Gemini voice."
-                            showSpeakerPicker = true
+                        is GoogleAuthOutcome.NeedsResolution -> {
+                            googleStatus = "Google needs permission to continue. Tap Continue with Google again."
+                        }
+                        is GoogleAuthOutcome.Failure -> {
+                            googleConnected = AgentPrefs.isGoogleAccountConnected(context)
+                            googleEmail = AgentPrefs.getGoogleAccountEmail(context)
+                            googleName = AgentPrefs.getGoogleAccountName(context)
                             selectedBrainProvider = AgentPrefs.getBrainProvider(context)
-                            brainApiKeyInput = AgentPrefs.getBrainApiKey(context)
                             activeVoiceBadge = AgentPrefs.frontendVoiceSummary(context)
-                        } else {
-                            smartKeyStatus = res.message
+                            googleStatus = outcome.message
                         }
                     }
                 }
 
-                // Auto-connect silently the moment a valid Google AI Studio key is pasted
-                LaunchedEffect(smartKeyInput) {
-                    val cleaned = SmartVoiceKeyHub.cleanPastedKey(smartKeyInput)
-                    if (SmartVoiceKeyHub.detectProvider(cleaned) == DetectedKeyKind.GEMINI && cleaned != lastAutoDetectedKey) {
-                        triggerSmartVoiceConnect(cleaned, manualTap = false)
+                fun disconnectGoogleAccount() {
+                    if (googleSigningOut) return
+                    googleSigningOut = true
+                    googleStatus = "Disconnecting Google account…"
+                    uiScope.launch {
+                        runCatching { GoogleAuthManager.signOut(context) }
+                        googleSigningOut = false
+                        googleConnected = false
+                        googleEmail = ""
+                        googleName = ""
+                        selectedBrainProvider = AgentPrefs.getBrainProvider(context)
+                        activeVoiceBadge = AgentPrefs.frontendVoiceSummary(context)
+                        googleStatus = "Google account disconnected."
                     }
                 }
 
-                // CARD 2 — Google AI Studio (Gemini API)
+                // CARD 2 — Google Account (Gemini)
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                     border = BorderStroke(
                         1.dp,
-                        if (!activeVoiceBadge.startsWith("Offline")) SoftGreen.copy(alpha = 0.45f)
+                        if (googleConnected) SoftGreen.copy(alpha = 0.45f)
                         else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -2431,115 +2443,46 @@ fun ConnectedHomeScreen(
                                 modifier = Modifier
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(if (activeVoiceBadge.startsWith("Offline")) MaterialTheme.colorScheme.outline else SoftGreen)
+                                    .background(if (googleConnected) SoftGreen else MaterialTheme.colorScheme.outline)
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Gemini API key", style = MaterialTheme.typography.titleMedium)
+                                Text("Google Account · Gemini", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = if (activeVoiceBadge.startsWith("Offline")) {
-                                        "Offline HD Voice · free, always ready"
+                                    text = if (googleConnected) {
+                                        "Connected · $googleEmail · $activeVoiceBadge"
                                     } else {
-                                        "Active · $activeVoiceBadge ✓"
+                                        "Not connected · sign in to unlock Gemini"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (activeVoiceBadge.startsWith("Offline")) MaterialTheme.colorScheme.onSurfaceVariant else SoftGreen
+                                    color = if (googleConnected) SoftGreen else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        OutlinedTextField(
-                            value = smartKeyInput,
-                            onValueChange = { raw ->
-                                smartKeyInput = raw
-                                if (raw.isBlank()) {
-                                    lastAutoDetectedKey = ""
-                                    smartKeyStatus = null
-                                }
-                            },
-                            label = { Text("Google AI Studio (Gemini) API key") },
-                            placeholder = { Text("AIza… or AQ.…") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        if (googleConnected) {
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.pressBounce {
-                                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                    val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                    if (clipText.isNotBlank()) {
-                                        smartKeyInput = clipText
-                                        triggerSmartVoiceConnect(clipText, manualTap = true)
-                                    } else {
-                                        smartKeyStatus = "Clipboard is empty — copy your Gemini key first."
-                                    }
-                                }
-                            ) {
-                                Text(
-                                    text = "Paste key",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
-                                modifier = Modifier.pressBounce {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    }
-                                }
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = "Get Gemini API key",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-
-                        smartKeyStatus?.let { msg ->
-                            Text(
-                                text = msg,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (smartKeyBusy) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .pressBounce {
-                                    triggerSmartVoiceConnect(smartKeyInput, manualTap = true)
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = googleName.ifBlank { "Google account" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = googleEmail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = if (smartKeyBusy) "Connecting to Google AI Studio…" else "Connect Gemini API",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (smartKeyBusy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary
-                                )
                             }
-                        }
 
-                        val savedGemini = AgentPrefs.getEffectiveGeminiApiKey(context)
-                        if (savedGemini.isNotBlank()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2549,12 +2492,16 @@ fun ConnectedHomeScreen(
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .pressBounce {
-                                            triggerSmartVoiceConnect(savedGemini, manualTap = true)
-                                        }
+                                        .pressBounce { openGeminiVoicePicker(googleEmail) }
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
-                                        Text("Change Gemini Voice", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text(
+                                            "Change Gemini Voice",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                                 Surface(
@@ -2577,6 +2524,94 @@ fun ConnectedHomeScreen(
                                     }
                                 }
                             }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .pressBounce { if (!googleAuth.busy) googleAuth.reconnect() }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                                        Text(
+                                            if (googleAuth.busy) "Connecting…" else "Reconnect",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .pressBounce { if (!googleAuth.busy) googleAuth.switchAccount() }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                                        Text(
+                                            "Switch account",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = SoftCoral.copy(alpha = 0.12f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .pressBounce { disconnectGoogleAccount() }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                                        Text(
+                                            if (googleSigningOut) "Disconnecting…" else "Disconnect",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SoftCoral,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "Sign in with your Google account to unlock Gemini intelligence, live voice, and natural speech. No API key to paste or store.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (googleAuth.busy) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .pressBounce {
+                                        if (!googleAuth.busy) googleAuth.signIn()
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = if (googleAuth.busy) "Connecting to Google…" else "Continue with Google",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (googleAuth.busy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary
+                                    )
+                                }
+                            }
+                        }
+
+                        googleStatus?.let { msg ->
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
 
                         TextButton(
@@ -2616,6 +2651,7 @@ fun ConnectedHomeScreen(
                                                 .pressBounce {
                                                     selectedBrainProvider = prov
                                                     AgentPrefs.setBrainProvider(context, prov)
+                                                    activeVoiceBadge = AgentPrefs.frontendVoiceSummary(context)
                                                 }
                                         ) {
                                             Text(
@@ -2652,10 +2688,8 @@ fun ConnectedHomeScreen(
                                         .fillMaxWidth()
                                         .pressBounce {
                                             SmartVoiceKeyHub.clearVoiceKeys(context)
-                                            smartKeyInput = ""
-                                            lastAutoDetectedKey = ""
+                                            googleStatus = "Switched back to Offline HD Voice."
                                             activeVoiceBadge = AgentPrefs.frontendVoiceSummary(context)
-                                            smartKeyStatus = "Switched back to Offline HD Voice."
                                         }
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 9.dp)) {
@@ -4395,7 +4429,7 @@ fun ConnectedHomeScreen(
         }
     }
 
-    // Auto-opened Gemini Voice Picker Sheet after pasting a Google AI Studio API key
+    // Gemini / Cartesia Voice Picker Sheet
     if (showSpeakerPicker && pickerSpeakers.isNotEmpty()) {
         SpeakerPickerBottomSheet(
             pickerKind = pickerKind,
@@ -4406,10 +4440,10 @@ fun ConnectedHomeScreen(
             onConfirmed = { _, greeting ->
                 activeVoiceBadge = AgentPrefs.frontendVoiceSummary(context)
                 selectedBrainProvider = AgentPrefs.getBrainProvider(context)
-                brainApiKeyInput = AgentPrefs.getBrainApiKey(context)
-                smartKeyInput = ""
-                lastAutoDetectedKey = ""
-                smartKeyStatus = "All set! Using ${activeVoiceBadge}."
+                googleConnected = AgentPrefs.isGoogleAccountConnected(context)
+                googleEmail = AgentPrefs.getGoogleAccountEmail(context)
+                googleName = AgentPrefs.getGoogleAccountName(context)
+                googleStatus = "All set! Using ${activeVoiceBadge}."
                 showSpeakerPicker = false
                 onTestCartesiaVoice(greeting)
             }

@@ -152,12 +152,12 @@ object QwenLocalHub {
                 else "${st.downloadedSpec.displayName} is already downloaded — tap Install in Settings → On-Device AI to turn it on."
             }
             OnDeviceReadiness.Disabled -> {
-                if (hindi) "Settings → On-Device AI में ऑन-डिवाइस Qwen/Gemma चालू करें।"
-                else "Turn on the local model in Settings → On-Device AI (or add a Gemini key)."
+                if (hindi) "Settings → On-Device AI में ऑन-डिवाइस Qwen/Gemma चालू करें, या Settings → AI में Google अकाउंट से साइन इन करें।"
+                else "Turn on the local model in Settings → On-Device AI, or sign in with Google in Settings → AI."
             }
             OnDeviceReadiness.MissingModel -> {
-                if (hindi) "लाइव जवाब के लिए Settings में Google AI Studio की जोड़ें।"
-                else "Add a Google AI Studio key in Settings for live AI answers."
+                if (hindi) "लाइव जवाब के लिए Settings → AI में Google अकाउंट से साइन इन करें।"
+                else "Sign in with Google in Settings → AI for live AI answers."
             }
         }
     }

@@ -1,6 +1,7 @@
 package ai.infinitysky.agent.voice
 
 import android.util.Base64
+import ai.infinitysky.agent.core.GeminiAuth
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -10,7 +11,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.net.URI
-import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -92,16 +92,15 @@ class GeminiLiveTranscribeClient(
         languageCodes: List<String> = emptyList(),
         customVocabulary: List<String> = DEFAULT_CUSTOM_VOCAB
     ): Boolean {
-        val cleanKey = apiKey.trim()
+        val cleanKey = GeminiAuth.cleanToken(apiKey)
         if (cleanKey.isBlank()) return false
         close()
         val latch = CountDownLatch(1)
         setupLatch = latch
-        val encoded = URLEncoder.encode(cleanKey, StandardCharsets.UTF_8.name())
-        val uri = URI("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$encoded")
+        val uri = URI("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
         val socket = LightweightTlsWebSocket(
             uri = uri,
-            extraHeaders = mapOf("x-goog-api-key" to cleanKey),
+            extraHeaders = GeminiAuth.headers(cleanKey),
             connectTimeoutMs = 3_000,
             readTimeoutMs = 45_000,
             onTextFrame = { frame -> handleFrame(frame) },

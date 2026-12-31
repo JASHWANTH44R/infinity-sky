@@ -12,6 +12,8 @@ import ai.infinitysky.agent.brain.LiveTemporalContext
 import ai.infinitysky.agent.capabilities.InstantIntentRouter
 import ai.infinitysky.agent.core.AgentPrefs
 import ai.infinitysky.agent.core.ExplicitVaultStore
+import ai.infinitysky.agent.core.GeminiAuth
+import ai.infinitysky.agent.core.GoogleAuthManager
 import ai.infinitysky.agent.core.InfinitySkyBrainMemoryDb
 import ai.infinitysky.agent.service.McpState
 import ai.infinitysky.agent.service.VoiceOrbState
@@ -150,7 +152,17 @@ class InfinitySkyLiveAudioEngine(
         memoryDb = memoryDb,
         backend = backend,
         vault = vault,
-        apiKeyProvider = { activeApiKey.ifBlank { AgentPrefs.getEffectiveGeminiApiKey(appContext) } },
+        apiKeyProvider = {
+            // Prefer a freshly resolved OAuth token (refreshes silently off-main when
+            // expired); fall back to the session token if refresh needs consent.
+            val fresh = runCatching { AgentPrefs.getGeminiAccessToken(appContext) }.getOrDefault("")
+            if (fresh.isNotBlank()) {
+                activeApiKey = fresh
+                fresh
+            } else {
+                activeApiKey
+            }
+        },
         onRequestVisualScan = { reason -> requestInstantVisualScan(reason) },
         onPushScreenshotBytes = { bytes -> pushVideoFrame(bytes) },
         onAppLaunched = { label -> schedulePostLaunchVisionScan(label) },
@@ -179,7 +191,7 @@ class InfinitySkyLiveAudioEngine(
         /**
          * Ordered Gemini Live model chain: official Google AI Studio GA Live models first
          * (`gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.5-transcribe-live`),
-         * with preview native-audio fallbacks if a key/region hasn't enabled the GA model yet.
+         * with preview native-audio fallbacks if a region hasn't enabled the GA model yet.
          */
         val LIVE_MODEL_CHAIN: List<String> = listOf(
             "gemini-3.8-live",
@@ -984,9 +996,9 @@ class InfinitySkyLiveAudioEngine(
             runCatching { legacyRecognizerToKill.cancel() }
             runCatching { legacyRecognizerToKill.destroy() }
         }
-        val cleanKey = SmartVoiceKeyHub.cleanPastedKey(geminiApiKey)
+        val cleanKey = GeminiAuth.cleanToken(geminiApiKey)
         if (cleanKey.isBlank()) {
-            onFallback("Missing Gemini API key.")
+            onFallback("Missing Google account token — sign in with Google in Settings.")
             return
         }
         val hasMic = ContextCompat.checkSelfPermission(
@@ -1098,6 +1110,10 @@ class InfinitySkyLiveAudioEngine(
             ).let { if (it.isNotEmpty()) "\n$it" else "" }
         val toolsPayload = prebuiltToolsPayload
         val uri = URI("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
+        // Refresh the OAuth access token off-main before (re)connecting so long calls never
+        // reuse an expired token after the session started.
+        val refreshedToken = AgentPrefs.getGeminiAccessToken(appContext)
+        if (refreshedToken.isNotBlank()) activeApiKey = refreshedToken
         val discovered = try {
             ai.infinitysky.agent.brain.GeminiModelDiscovery.liveModels(activeApiKey)
         } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -1107,7 +1123,7 @@ class InfinitySkyLiveAudioEngine(
             return false
         }
         if (discovered.isEmpty()) {
-            lastErrorMessage = "No Gemini Live model was found for this key."
+            lastErrorMessage = "No Gemini Live model was found for this Google account."
             return false
         }
         val candidateModels = if (isReconnect && activeModel in discovered)
@@ -1122,7 +1138,7 @@ class InfinitySkyLiveAudioEngine(
 
             val socket = LightweightTlsWebSocket(
                 uri = uri,
-                extraHeaders = mapOf("x-goog-api-key" to activeApiKey),
+                extraHeaders = GeminiAuth.headers(activeApiKey),
                 connectTimeoutMs = 4_500,
                 readTimeoutMs = HEARTBEAT_TIMEOUT_MS, // Pongs and application frames both satisfy the socket read deadline.
                 onTextFrame = { frame -> handleServerMessage(mySeq, frame) },
@@ -1148,6 +1164,7 @@ class InfinitySkyLiveAudioEngine(
                 val status = socket.handshakeStatus
                 lastErrorMessage = if (status == null) "Network handshake failed for $model" else "Gemini Live HTTP $status for $model"
                 McpState.appendLog(lastErrorMessage)
+                if (status == 401) GoogleAuthManager.invalidateCachedToken()
                 if (status in listOf(401, 403)) return false
                 // On 429 (per-model rate limit), try the next Live model in the chain instead of dying!
                 continue

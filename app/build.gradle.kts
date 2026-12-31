@@ -5,6 +5,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// Optional Google Cloud project ID used for the `x-goog-user-project` OAuth quota header.
+// Configure with `-Pinfinitysky.googleCloudProjectId=<id>` or the GOOGLE_CLOUD_PROJECT_ID env var.
+val googleCloudProjectId = (
+    project.findProperty("infinitysky.googleCloudProjectId") as String?
+        ?: System.getenv("GOOGLE_CLOUD_PROJECT_ID")
+        ?: ""
+).trim().replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "ai.infinitysky.agent"
     compileSdk = 36
@@ -13,9 +21,10 @@ android {
         applicationId = "ai.infinitysky.agent"
         minSdk = 26
         targetSdk = 36
-        versionCode = 72
-        versionName = "4.6.5"
+        versionCode = 73
+        versionName = "4.7.0"
         base.archivesName.set("infinitysky")
+        buildConfigField("String", "GOOGLE_CLOUD_PROJECT_ID", "\"$googleCloudProjectId\"")
 
         // Universal 64-bit + 32-bit Android support (arm64-v8a, armeabi-v7a, x86_64, x86)
         ndk {
@@ -160,6 +169,9 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+
+    // Google Identity Services (AuthorizationClient) for Google Sign-In + Gemini OAuth access
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
 
     // On-device AI Brain (Google AI Edge LiteRT-LM — same engine as AntiGem's On-device agent!)
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.0")

@@ -1,6 +1,7 @@
 package ai.infinitysky.agent.voice
 
 import android.util.Base64
+import ai.infinitysky.agent.core.GeminiAuth
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -662,7 +663,7 @@ object CartesiaWebSocketPool {
  *
  * Evaluation & Architectural Role:
  * - Connects to `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`
- *   using `x-goog-api-key` handshake header and `responseModalities: ["TEXT"]` when paired with Cartesia Sonic 3.6,
+ *   using the OAuth `Authorization: Bearer` handshake header and `responseModalities: ["TEXT"]` when paired with Cartesia Sonic 3.6,
  *   avoiding slow sequential REST TLS handshakes while ensuring zero duplicate audio generation.
  * - Supports mid-turn barge-in interruption (`abortActiveTurn()`) and automatic fallback to HTTP/1.1 Keep-Alive SSE
  *   (`streamGenerateContent?alt=sse`) whenever a model ID does not support `BidiGenerateContent`.
@@ -748,7 +749,7 @@ object GeminiLiveWebSocketClient {
         priorHistory: List<Pair<String, String>> = emptyList(),
         onDelta: (String) -> Unit
     ): Boolean {
-        val cleanKey = apiKey.trim()
+        val cleanKey = GeminiAuth.cleanToken(apiKey)
         if (!supportsLiveWebSocket(model) || cleanKey.isBlank()) return false
         val sysHash = systemPrompt.hashCode()
         var freshlyOpened = false
@@ -761,13 +762,12 @@ object GeminiLiveWebSocketClient {
                 ws = null
                 val latch = CountDownLatch(1)
                 setupLatch = latch
-                val encodedKey = java.net.URLEncoder.encode(cleanKey, StandardCharsets.UTF_8.name())
                 val uri = URI(
-                    "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$encodedKey"
+                    "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
                 )
                 val client = LightweightTlsWebSocket(
                     uri = uri,
-                    extraHeaders = mapOf("x-goog-api-key" to cleanKey),
+                    extraHeaders = GeminiAuth.headers(cleanKey),
                     connectTimeoutMs = 3_000,
                     readTimeoutMs = 45_000,
                     onTextFrame = { frame -> onServerFrame(frame) },

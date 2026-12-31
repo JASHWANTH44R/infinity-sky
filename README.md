@@ -225,4 +225,14 @@ Latest GitHub Actions verification on `v4.6.5` (`5e4e5c8`):
 ---
 
 ## Security Note
-No real API keys or keystores are committed to this repository. Unit test files contain placeholder strings only (e.g., `AIzaSyFakeKey...`, `sk_car_dummy_test_key_123`). Configure your own Gemini / Cartesia API keys inside the app at runtime.
+No real API keys, OAuth client secrets, or keystores are committed to this repository. Unit test files contain placeholder strings only (e.g., `AIzaSyFakeKey...`, `sk_car_dummy_test_key_123`). **Gemini no longer uses pasted API keys:** Infinity Sky signs in with your Google account through Google Identity Services and uses short-lived OAuth access tokens in memory only. Only your signed-in email/name/photo are saved on the device so the token can be refreshed silently; disconnecting revokes the app's Google grant. Optional Cartesia, OpenRouter, and Groq keys remain BYOK and are encrypted in app-private storage.
+
+### Google Sign-In setup (required for Gemini)
+Gemini OAuth uses the app's **own Android OAuth client** — do not paste a Google AI Studio API key or reuse another app's OAuth client ID:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create/select a project and **enable the Generative Language API**.
+2. Configure the **OAuth consent screen** (External + Test users, or Internal for Workspace) with scopes `userinfo.email`, `userinfo.profile`, `https://www.googleapis.com/auth/generative-language`, and `https://www.googleapis.com/auth/generative-language.retriever`. Add your Google account as a test user while the app is in Testing.
+3. Create an **Android** OAuth client with package `ai.infinitysky.agent` and the **SHA-1 of the signing certificate** used by your APK. For CI builds using the debug-certificate fallback, check the signing SHA-1 shown in the Google Sign-In error message or run `keytool -list -v -keystore <your-debug.keystore> -alias androiddebugkey -storepass android`. For stable sign-in across releases, configure the repository secrets `INFINITYSKY_KEYSTORE_PATH`, `INFINITYSKY_KEYSTORE_PASSWORD`, `INFINITYSKY_KEY_ALIAS`, `INFINITYSKY_KEY_PASSWORD` and register that release SHA-1.
+4. If the project needs a quota/billing header, set `-Pinfinitysky.googleCloudProjectId=<project-id>` or the `GOOGLE_CLOUD_PROJECT_ID` environment variable when building; the app sends `x-goog-user-project` with OAuth bearer requests when configured.
+
+Local builds without a registered Android OAuth client still work for offline voice, on-device models, OpenRouter/Groq, and AntiGem MCP; tapping "Continue with Google" shows the exact SHA-1 to register.

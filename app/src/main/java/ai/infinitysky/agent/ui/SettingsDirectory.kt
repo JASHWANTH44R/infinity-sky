@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 internal enum class PrefPage(val group:String, val title:String, val hint:String, val icon:ImageVector, val tags:String="") {
     GUIDE("Help","Quick guide","Try a voice command or check access.",Icons.AutoMirrored.Rounded.HelpOutline,"reels auto scroll notifications phone screen messages permissions"),
     MCP("Connections","AntiGem MCP","Let AntiGem help with research, coding and images.",Icons.Rounded.Devices,"pc mac computer listener server port connect pairing laptop"),
-    AI("Voice & AI","Online AI","Connect your API key and choose a voice.",Icons.Rounded.AutoAwesome,"api key google studio groq openrouter"),
+    AI("Voice & AI","Online AI","Sign in with Google and choose a voice.",Icons.Rounded.AutoAwesome,"google sign in account gemini groq openrouter cartesia voice"),
     OFFLINE("Voice & AI","On-device AI","Download a model for offline conversations.",Icons.Rounded.CloudDownload,"qwen gemma speed cpu gpu ollama"),
     PHONE("Phone & privacy","Phone controls","Choose what Infinity Sky can tap, read or do in other apps.",Icons.Rounded.TouchApp,"automation studio whatsapp messages notifications reply reels scroll ads routines macros floating visual robot"),
     ACCESS("Phone & privacy","Permissions",if (ai.infinitysky.agent.BuildConfig.ENABLE_SCREEN_CONTROL) "Files, Screen Control, notifications, calls and overlay." else "Microphone, Notifications & Battery.",Icons.Rounded.Lock,"files storage microphone accessibility screen control notification access contacts calls sms battery overlay privacy permissions स्क्रीन फाइल अनुमति"),

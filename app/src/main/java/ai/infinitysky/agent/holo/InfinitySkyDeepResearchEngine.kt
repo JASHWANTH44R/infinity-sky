@@ -87,9 +87,9 @@ class InfinitySkyDeepResearchEngine(
         subject:String=topicQuery,
         includeImage:Boolean=true
     ):JsonObject = withContext(Dispatchers.IO) {
-        val key=apiKeyProvider().trim()
+        val key=ai.infinitysky.agent.core.GeminiAuth.cleanToken(apiKeyProvider())
         fun failure(reason:String)=buildJsonObject { put("status","error"); put("reason",reason) }
-        if(key.isEmpty()) return@withContext failure("Missing Gemini API key.")
+        if(key.isEmpty()) return@withContext failure("Sign in with Google to use Gemini Live research.")
         val payload=buildGroundedResearchRequest(topicQuery.take(1800),preferredChartType)
         var lastErr="No grounded model is available."
         for (model in GeminiModelDiscovery.groundedModels(key).take(2)) {
@@ -102,7 +102,7 @@ class InfinitySkyDeepResearchEngine(
                     conn.doOutput=true
                     conn.connectTimeout=2500
                     conn.readTimeout=11000
-                    conn.setRequestProperty("x-goog-api-key",key)
+                    ai.infinitysky.agent.core.GeminiAuth.apply(conn,key)
                     conn.setRequestProperty("Content-Type","application/json; charset=UTF-8")
                     conn.outputStream.use { it.write(payload.toByteArray()) }
                     val status=conn.responseCode

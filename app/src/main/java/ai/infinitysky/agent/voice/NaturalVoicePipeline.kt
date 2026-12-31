@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * Ultra-Low-Latency Synchronized Streaming Voice Pipeline for INFINITY SKY:
  *
- * - **Strict API-Key Lock Law**: Whenever Cartesia Sonic 3.6 or Gemini TTS API key is configured,
+ * - **Strict Cloud Voice Lock Law**: Whenever Cartesia Sonic 3.6 or Gemini (Google account) TTS is configured,
  *   always speaks through that provider (never silently downgrades to robotic local TTS).
  * - **Persistent Cartesia WebSocket + Single-AudioTrack Clause Streaming**:
  *   Streams clauses as soon as Google AI Studio / Qwen / Gemma emits sentence 1 (`TTFA < 1s`),
@@ -305,7 +305,7 @@ class NaturalVoicePipeline(
             activePref = activePref,
             hasCartesiaKey = AgentPrefs.getCartesiaApiKey(context).isNotEmpty(),
             cartesiaEnabled = AgentPrefs.isCartesiaEnabled(context),
-            hasGeminiKey = AgentPrefs.getEffectiveGeminiApiKey(context).isNotEmpty(),
+            hasGeminiKey = AgentPrefs.isGoogleAccountConnected(context),
             geminiTtsEnabled = AgentPrefs.isCloudNeuralTtsEnabled(context)
         )
     }
@@ -315,7 +315,7 @@ class NaturalVoicePipeline(
         val cartesiaKey = AgentPrefs.getCartesiaApiKey(context)
         val cartesiaVoiceId = AgentPrefs.getCartesiaVoiceId(context)
         val cartesiaEnabled = AgentPrefs.isCartesiaEnabled(context)
-        val geminiKey = AgentPrefs.getEffectiveGeminiApiKey(context)
+        val geminiConnected = AgentPrefs.isGoogleAccountConnected(context)
         val geminiTtsEnabled = AgentPrefs.isCloudNeuralTtsEnabled(context)
         val localTtsUrl = AgentPrefs.getLocalTtsUrl(context)
         val hasLocalNeural = localTtsUrl.isNotBlank() && LocalNeuralTtsClient.isValidServerUrl(localTtsUrl)
@@ -324,7 +324,7 @@ class NaturalVoicePipeline(
             activePref = activePref,
             hasCartesiaKey = cartesiaKey.isNotEmpty(),
             cartesiaEnabled = cartesiaEnabled,
-            hasGeminiKey = geminiKey.isNotEmpty(),
+            hasGeminiKey = geminiConnected,
             geminiTtsEnabled = geminiTtsEnabled
         )
         if (!ai.infinitysky.agent.brain.FastRoute.online(context) && !locked) return "offline"
@@ -334,7 +334,7 @@ class NaturalVoicePipeline(
             hasCartesiaKey = cartesiaKey.isNotEmpty(),
             hasCartesiaVoice = cartesiaVoiceId.isNotEmpty(),
             cartesiaEnabled = cartesiaEnabled,
-            hasGeminiKey = geminiKey.isNotBlank(),
+            hasGeminiKey = geminiConnected,
             geminiTtsEnabled = geminiTtsEnabled,
             hasLocalNeuralServer = hasLocalNeural
         )
@@ -767,7 +767,6 @@ class NaturalVoicePipeline(
         onDone: () -> Unit
     ) {
         val activePref = AgentPrefs.getActiveVoiceProvider(context)
-        val geminiKey = AgentPrefs.getEffectiveGeminiApiKey(context)
         val localTtsUrl = AgentPrefs.getLocalTtsUrl(context)
         val hasLocalNeural = localTtsUrl.isNotBlank() && LocalNeuralTtsClient.isValidServerUrl(localTtsUrl)
 
@@ -785,9 +784,9 @@ class NaturalVoicePipeline(
                 onDone()
             }
             "gemini" -> {
-                if (geminiKey.isBlank()) {
-                    McpState.appendLog("Missing Gemini API key — add it in Settings → Voice")
-                    McpState.setCaption("Add a Gemini API key in Settings → Voice")
+                if (!AgentPrefs.isGoogleAccountConnected(context)) {
+                    McpState.appendLog("Google account not connected — connect it in Settings → AI")
+                    McpState.setCaption("Connect your Google account in Settings → AI")
                     onDone()
                     return
                 }
@@ -796,6 +795,14 @@ class NaturalVoicePipeline(
                 cloudVoices.claim(turnCancel)
                 fallbackTts.stop()
                 scope.launch {
+                    val geminiKey = AgentPrefs.getGeminiAccessToken(context)
+                    if (geminiKey.isBlank()) {
+                        cloudVoices.release(turnCancel)
+                        McpState.appendLog("Google account needs reconnecting before Gemini voice can speak")
+                        McpState.setCaption("Reconnect your Google account in Settings → AI")
+                        withContext(Dispatchers.Main) { onDone() }
+                        return@launch
+                    }
                     val outFile = File(context.cacheDir, "infinitysky_tts_${System.nanoTime()}.wav")
                     val (wavFile, err) = SmartVoiceKeyHub.synthesizeGeminiWavWithError(fullText, geminiKey, geminiVoice, outFile)
                     if (turnCancel.get()) {
@@ -811,12 +818,12 @@ class NaturalVoicePipeline(
                         }, onError = { playErr ->
                             cloudVoices.release(turnCancel)
                             McpState.appendLog("Gemini TTS playback error: $playErr")
-                            McpState.setCaption("Gemini voice error — check key or speaker")
+                            McpState.setCaption("Gemini voice error — check Google connection or speaker")
                         })
                     } else {
                         cloudVoices.release(turnCancel)
                         runCatching { outFile.delete() }
-                        val friendly = err?.take(110) ?: "Gemini voice unavailable (check quota or key)."
+                        val friendly = err?.take(110) ?: "Gemini voice unavailable (check Google connection or quota)."
                         McpState.appendLog("Gemini TTS error (strict API mode — no local fallback): $friendly")
                         McpState.setCaption("Gemini: $friendly")
                         InfinitySkySessionManager.recordRequestFailure()

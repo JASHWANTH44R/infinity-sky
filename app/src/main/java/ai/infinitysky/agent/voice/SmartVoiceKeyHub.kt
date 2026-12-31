@@ -6,6 +6,7 @@ import android.media.MediaPlayer
 import android.util.Base64
 import ai.infinitysky.agent.core.AgentPrefs
 import ai.infinitysky.agent.core.BrainProviderType
+import ai.infinitysky.agent.core.GeminiAuth
 import ai.infinitysky.agent.service.McpState
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,7 +25,7 @@ import java.nio.charset.StandardCharsets
 
 enum class DetectedKeyKind(val label: String) {
     CARTESIA("Cartesia Sonic 3.6"),
-    GEMINI("Google AI Studio (Gemini)"),
+    GEMINI("Google Gemini"),
     OPENROUTER("OpenRouter Free"),
     GROQ("Groq Free"),
     UNKNOWN("Unknown")
@@ -48,11 +49,13 @@ data class KeyDetectionResult(
 )
 
 /**
- * 1-Paste Smart Voice & AI Key Setup Hub (BYOK — zero hardcoded keys or personal voices).
+ * Smart Voice & AI setup hub.
  *
- * Detects Google AI Studio (`AQ.…` or `AIza…`) vs Cartesia (`sk_car_…`) vs OpenRouter/Groq keys
- * automatically, fetches/provides the full speaker catalog, lets the user preview and confirm
- * a speaker, and wires everything automatically with zero extra manual steps.
+ * Gemini intelligence and Gemini voices authenticate through the user's Google account
+ * ([ai.infinitysky.agent.core.GoogleAuthManager]) — pasted Gemini API keys are rejected.
+ * Optional Cartesia (`sk_car_…`), OpenRouter and Groq keys can still be pasted for those
+ * separate providers. The hub fetches the speaker catalog, lets the user preview and confirm
+ * a speaker, and wires the selected provider automatically.
  */
 object SmartVoiceKeyHub {
 
@@ -158,7 +161,7 @@ object SmartVoiceKeyHub {
             return KeyDetectionResult(
                 ok = false,
                 kind = DetectedKeyKind.UNKNOWN,
-                message = "That looks like a placeholder (\"$cleanKey\"). Copy your real key from play.cartesia.ai/keys or aistudio.google.com/apikey."
+                message = "That looks like a placeholder (\"$cleanKey\"). Copy your real key from play.cartesia.ai/keys, or sign in with Google for Gemini."
             )
         }
         val kind = detectProvider(cleanKey)
@@ -196,43 +199,11 @@ object SmartVoiceKeyHub {
                 }
             }
 
-            DetectedKeyKind.GEMINI -> {
-                val checkError = verifyGeminiKey(cleanKey)
-                if (checkError != null) {
-                    KeyDetectionResult(
-                        ok = false,
-                        kind = kind,
-                        message = checkError
-                    )
-                } else {
-                    // Always save dedicated Gemini Brain + Silent Zero-Beep Mic immediately!
-                    AgentPrefs.setDedicatedGeminiApiKey(context, cleanKey)
-                    AgentPrefs.setBrainProvider(context, BrainProviderType.GEMINI_FREE)
-                    AgentPrefs.setBrainApiKey(context, cleanKey)
-                    clearTransientCooldowns()
-
-                    // Dual-Key Coexistence: keep Cartesia Sonic 3.6 voice active if already configured!
-                    if (AgentPrefs.hasCartesiaConfigured(context)) {
-                        AgentPrefs.setActiveVoiceProvider(context, "cartesia")
-                        McpState.appendLog("Gemini Brain + Silent Mic paired with Cartesia Sonic 3.6 voice")
-                        KeyDetectionResult(
-                            ok = true,
-                            kind = kind,
-                            speakers = emptyList(),
-                            message = "Google Gemini Brain connected! Paired with your Cartesia Sonic 3.6 voice.",
-                            needsVoicePick = false
-                        )
-                    } else {
-                        KeyDetectionResult(
-                            ok = true,
-                            kind = kind,
-                            speakers = GEMINI_SPEAKERS,
-                            message = "Google AI Studio ready! Gemini 3.8 Live call + ${GEMINI_SPEAKERS.size} voices unlocked.",
-                            needsVoicePick = true
-                        )
-                    }
-                }
-            }
+            DetectedKeyKind.GEMINI -> KeyDetectionResult(
+                ok = false,
+                kind = kind,
+                message = "Gemini now uses Google Sign-In — no API key is needed. Tap “Continue with Google”."
+            )
 
             DetectedKeyKind.OPENROUTER -> {
                 AgentPrefs.setBrainProvider(context, BrainProviderType.OPENROUTER_FREE)
@@ -241,7 +212,7 @@ object SmartVoiceKeyHub {
                 KeyDetectionResult(
                     ok = true,
                     kind = kind,
-                    message = "OpenRouter key saved for Infinity Sky Brain! Paste a Gemini or Cartesia key anytime to upgrade voice."
+                    message = "OpenRouter key saved for Infinity Sky Brain! Sign in with Google for Gemini, or paste a Cartesia key for premium voice."
                 )
             }
 
@@ -252,14 +223,14 @@ object SmartVoiceKeyHub {
                 KeyDetectionResult(
                     ok = true,
                     kind = kind,
-                    message = "Groq key saved for Infinity Sky Brain! Paste a Gemini or Cartesia key anytime to upgrade voice."
+                    message = "Groq key saved for Infinity Sky Brain! Sign in with Google for Gemini, or paste a Cartesia key for premium voice."
                 )
             }
 
             DetectedKeyKind.UNKNOWN -> KeyDetectionResult(
                 ok = false,
                 kind = DetectedKeyKind.UNKNOWN,
-                message = "Paste a Google AI Studio key (AQ.… / AIza…) or Cartesia key (sk_car_…)."
+                message = "Paste a Cartesia key (sk_car_…), or sign in with Google for Gemini."
             )
         }
     }
@@ -282,9 +253,9 @@ object SmartVoiceKeyHub {
             }
 
             DetectedKeyKind.GEMINI -> {
-                AgentPrefs.setDedicatedGeminiApiKey(context, cleanKey)
+                // Gemini credentials come from the signed-in Google account (in-memory OAuth
+                // token); nothing from the paste field is ever stored.
                 AgentPrefs.setBrainProvider(context, BrainProviderType.GEMINI_FREE)
-                AgentPrefs.setBrainApiKey(context, cleanKey)
                 AgentPrefs.setGeminiVoiceName(context, speaker.id)
                 AgentPrefs.setCloudNeuralTtsEnabled(context, true)
                 AgentPrefs.setCartesiaEnabled(context, false)
@@ -295,6 +266,12 @@ object SmartVoiceKeyHub {
 
             else -> Unit
         }
+    }
+
+    /** Activates a Gemini speaker using the signed-in Google account (no key stored). */
+    fun activateGeminiSpeaker(context: Context, speaker: SpeakerOption) {
+        if (speaker.provider != DetectedKeyKind.GEMINI) return
+        applyAndActivateSelection(context, "", speaker)
     }
 
     fun clearVoiceKeys(context: Context) {
@@ -350,8 +327,8 @@ object SmartVoiceKeyHub {
         voiceName: String,
         outFile: File
     ): Pair<File?, String?> {
-        val cleanKey = cleanPastedKey(apiKey)
-        if (cleanKey.isEmpty()) return null to "Missing Gemini API key."
+        val cleanKey = GeminiAuth.cleanToken(apiKey)
+        if (cleanKey.isEmpty()) return null to "Missing Google account token — sign in with Google."
         if (!InfinitySkySessionManager.isNetworkAvailable()) {
             return null to "Network offline — waiting for internet connection."
         }
@@ -419,13 +396,14 @@ object SmartVoiceKeyHub {
                     connectTimeout = 4000
                     readTimeout = 10000
                     doOutput = true
-                    setRequestProperty("x-goog-api-key", cleanKey)
+                    GeminiAuth.apply(this, cleanKey)
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Connection", "keep-alive")
                 }
                 conn.outputStream.use { it.write(payload.toByteArray(StandardCharsets.UTF_8)) }
                 val code = conn.responseCode
                 if (code !in 200..299) {
+                    if (code == 401) ai.infinitysky.agent.core.GoogleAuthManager.invalidateCachedToken()
                     val errBody = conn.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
                     conn.disconnect()
                     ai.infinitysky.agent.brain.GeminiModelDiscovery.httpError(code,model)

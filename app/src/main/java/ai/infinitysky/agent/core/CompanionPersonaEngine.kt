@@ -178,7 +178,7 @@ object CompanionPersonaEngine {
             if (liveScreenContext.isNotBlank()) append("\nLIVE_SCREEN_NOW:\n${liveScreenContext.take(650)}")
         }
 
-        val geminiReady = AgentPrefs.getEffectiveGeminiApiKey(context).isNotEmpty()
+        val geminiReady = AgentPrefs.isGoogleAccountConnected(context)
         val antiGemState = ai.infinitysky.agent.mcp.AntiGemSuperBridge.currentLinkState(context)
         val antiGemReady = antiGemState == ai.infinitysky.agent.mcp.AntiGemLinkState.LIVE_MCP ||
             antiGemState == ai.infinitysky.agent.mcp.AntiGemLinkState.DIRECT_HTTP
@@ -200,13 +200,13 @@ LANGUAGE & ANTI-HALLUCINATION RULE:
 - $langRule
 - STRICT SILENCE ON NOISE: If incoming audio is silence, static, breathing, coughs, or background noise with no clear human speech, stay COMPLETELY SILENT. Never invent random questions or speak unprompted.
 
-PARALLEL DUAL-BRAIN RULE (GEMINI API KEY + ANTIGEM MCP):
-- Fast Lane (Gemini API Key): instant voice, casual chat, screen actions, live Google Search facts via search_realtime_web(query) (automatically races AntiGem MCP when both are online).
+PARALLEL DUAL-BRAIN RULE (GEMINI GOOGLE ACCOUNT + ANTIGEM MCP):
+- Fast Lane (Gemini via Google account): instant voice, casual chat, screen actions, live Google Search facts via search_realtime_web(query) (automatically races AntiGem MCP when both are online).
 - Heavy Lane (AntiGem MCP): image generation, email drafting, coding, terminal/file ops, and deep multi-step workflows via ask_antigem_mcp(task, wait_for_result=false).
 - Combined Parallel Lane: whenever a request needs BOTH an instant spoken answer AND deeper/background AntiGem work (e.g. research + summary, latest info + code/plan, explain + generate image), call run_parallel_dual_brain(fast_query, antigem_task) ONCE so BOTH lanes run simultaneously without stalling the conversation!
 - If verification fails, say what remains uncertain. Never invent a result.
 - NEVER block conversation waiting on a long AntiGem task; announce the fast result right away, and share AntiGem's completed result naturally when [ANTIGEM_MCP_RESULT_READY] arrives.
-- If AntiGem is OFFLINE, never stall—answer immediately with the Gemini API Key / search_realtime_web lane.
+- If AntiGem is OFFLINE, never stall—answer immediately with the Gemini Google account / search_realtime_web lane.
 
 PUBLIC EXPLANATIONS:
 - For a public who-is, what-is, how-it-works or current facts request, call show_visual_explanation once with the topic and their question (or search_realtime_web for quick spoken facts). Never pass screen content, secrets or private context. Keep phone actions separate.

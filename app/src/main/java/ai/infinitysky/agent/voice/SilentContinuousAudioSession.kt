@@ -12,6 +12,7 @@ import android.media.audiofx.NoiseSuppressor
 import android.util.Base64
 import androidx.core.content.ContextCompat
 import ai.infinitysky.agent.core.AgentPrefs
+import ai.infinitysky.agent.core.GeminiAuth
 import ai.infinitysky.agent.core.VoiceLanguagePref
 import ai.infinitysky.agent.service.McpState
 import kotlinx.serialization.json.Json
@@ -107,7 +108,7 @@ class SilentContinuousAudioSession(
             wavBytes: ByteArray,
             langPref: VoiceLanguagePref
         ): String? {
-            val cleanKey = apiKey.trim()
+            val cleanKey = GeminiAuth.cleanToken(apiKey)
             if (cleanKey.isEmpty() || wavBytes.size <= 44) return null
             val b64Audio = Base64.encodeToString(wavBytes, Base64.NO_WRAP)
             val langHint = when (langPref) {
@@ -152,7 +153,7 @@ class SilentContinuousAudioSession(
                         readTimeout = 7_500
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                        setRequestProperty("x-goog-api-key", cleanKey)
+                        GeminiAuth.apply(this, cleanKey)
                         setRequestProperty("Connection", "keep-alive")
                         setFixedLengthStreamingMode(payload.size)
                     }
@@ -342,7 +343,7 @@ class SilentContinuousAudioSession(
                     // A key check may require a hardware Keystore operation. Avoid
                     // decrypting credentials for every 20 ms frame of room tone.
                     if (!capturingUtterance && decision.speechOnsetTriggered &&
-                        (!InfinitySkySessionManager.isNetworkAvailable() || AgentPrefs.getEffectiveGeminiApiKey(context).isEmpty())
+                        (!InfinitySkySessionManager.isNetworkAvailable() || !AgentPrefs.isGoogleAccountConnected(context))
                     ) {
                         if (captureThread.compareAndSet(Thread.currentThread(), null)) onFallbackWakeNeeded()
                         break

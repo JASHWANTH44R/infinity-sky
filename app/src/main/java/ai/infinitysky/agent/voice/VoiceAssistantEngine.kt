@@ -650,7 +650,7 @@ class VoiceAssistantEngine(
         if (!continuousMode.get() || ai.infinitysky.agent.core.InfinitySkyPolicy.sleeping) return
         val voicePref = AgentPrefs.getActiveVoiceProvider(appContext)
         val hasCloudVoice = AgentPrefs.hasCartesiaConfigured(appContext) ||
-            (AgentPrefs.getEffectiveGeminiApiKey(appContext).isNotEmpty() && voicePref != "offline" && voicePref != "local_tts")
+            (AgentPrefs.isGoogleAccountConnected(appContext) && voicePref != "offline" && voicePref != "local_tts")
         if (hasCloudVoice && (preferredGeminiLive || voicePref in setOf("cartesia", "gemini", "auto"))) {
             // Brief WiFi/5G flicker must NEVER kill a cloud/Live voice session or start robotic local TTS!
             McpState.setLiveModeLabel("Reconnecting voice…")
@@ -684,6 +684,7 @@ class VoiceAssistantEngine(
                     McpState.setLiveModeLabel("")
                     if (!continuousMode.get() || !McpState.isInLiveCall.value) return@runOnMain
                     val permanentAuthErr = reason.contains("Missing Gemini", ignoreCase = true) ||
+                        reason.contains("Missing Google", ignoreCase = true) ||
                         reason.contains("permission", ignoreCase = true) ||
                         reason.contains("HTTP 401", ignoreCase = true) ||
                         reason.contains("HTTP 403", ignoreCase = true)
@@ -695,8 +696,19 @@ class VoiceAssistantEngine(
                                 !liveAudioActive.get() && !McpState.callMuted.value &&
                                 ai.infinitysky.agent.brain.FastRoute.online(appContext)
                             ) {
-                                val retryKey = AgentPrefs.getEffectiveGeminiApiKey(appContext)
-                                if (retryKey.isNotBlank()) startGeminiLiveWithRecovery(retryKey, null)
+                                // Refresh the OAuth token off the main thread before retrying.
+                                Thread({
+                                    val retryKey = AgentPrefs.getGeminiAccessToken(appContext)
+                                    if (retryKey.isNotBlank()) {
+                                        runOnMain {
+                                            if (continuousMode.get() && McpState.isInLiveCall.value && preferredGeminiLive &&
+                                                !liveAudioActive.get() && !McpState.callMuted.value
+                                            ) {
+                                                startGeminiLiveWithRecovery(retryKey, null)
+                                            }
+                                        }
+                                    }
+                                }, "InfinitySkyLiveTokenRetry").apply { isDaemon = true; start() }
                             }
                         }, 3_500L)
                         return@runOnMain
@@ -711,8 +723,32 @@ class VoiceAssistantEngine(
         )
     }
 
+    private val liveTokenWarmup = AtomicBoolean(false)
+
     fun startLiveCall() {
         if (ai.infinitysky.agent.core.InfinitySkyPolicy.asleep(appContext)) return
+        // Cold start: refresh the Google OAuth token off-main before opening the Live socket so a
+        // connected Google account never silently degrades to the local voice fallback.
+        if (AgentPrefs.isGoogleAccountConnected(appContext) &&
+            ai.infinitysky.agent.core.GoogleAuthManager.cachedAccessToken().isBlank()
+        ) {
+            if (!liveTokenWarmup.compareAndSet(false, true)) return
+            Thread({
+                val token = runCatching { AgentPrefs.getGeminiAccessToken(appContext) }.getOrDefault("")
+                runOnMain {
+                    liveTokenWarmup.set(false)
+                    if (token.isBlank()) {
+                        McpState.setCaption("Reconnect your Google account in Settings → AI to use Gemini Live.")
+                    }
+                    startLiveCallNow()
+                }
+            }, "InfinitySkyLiveTokenWarmup").apply { isDaemon = true; start() }
+            return
+        }
+        startLiveCallNow()
+    }
+
+    private fun startLiveCallNow() {
         runOnMain {
             if (McpState.isInLiveCall.value && InfinitySkySessionManager.isSessionActive()) return@runOnMain
             cancelPendingRetry()
@@ -745,11 +781,26 @@ class VoiceAssistantEngine(
                     if (preferredGeminiLive && continuousMode.get() && McpState.isInLiveCall.value &&
                         !liveAudioActive.get() && !McpState.callMuted.value
                     ) {
-                        val key = AgentPrefs.getEffectiveGeminiApiKey(appContext)
-                        if (key.isNotBlank()) {
-                            startGeminiLiveWithRecovery(key, recognizer.also { recognizer = null })
-                            return@startSession
-                        }
+                        // Refresh the OAuth token off the main thread before reconnecting Live.
+                        Thread({
+                            val key = runCatching { AgentPrefs.getGeminiAccessToken(appContext) }.getOrDefault("")
+                            runOnMain {
+                                if (preferredGeminiLive && continuousMode.get() && McpState.isInLiveCall.value &&
+                                    !liveAudioActive.get() && !McpState.callMuted.value &&
+                                    InfinitySkySessionManager.isNetworkAvailable()
+                                ) {
+                                    if (key.isNotBlank()) {
+                                        val rec = recognizer
+                                        recognizer = null
+                                        startGeminiLiveWithRecovery(key, rec)
+                                    } else {
+                                        McpState.setLiveModeLabel("Online · Auto")
+                                        startListening()
+                                    }
+                                }
+                            }
+                        }, "InfinitySkyLiveNetworkRetry").apply { isDaemon = true; start() }
+                        return@startSession
                     }
                     McpState.setLiveModeLabel("Online · Auto")
                     if (continuousMode.get() && !McpState.callMuted.value && !actionInFlight.get() && !listening.get() && !voicePipeline.isSpeaking()) {
@@ -766,7 +817,9 @@ class VoiceAssistantEngine(
                 switchToOfflineVoice()
                 return@runOnMain
             }
-            val geminiKey = AgentPrefs.getEffectiveGeminiApiKey(appContext)
+            // Account connectivity is a cheap preference read; the actual OAuth token is
+            // resolved off the main thread before opening the Gemini Live session.
+            val geminiConnected = AgentPrefs.isGoogleAccountConnected(appContext)
             val voicePref = AgentPrefs.getActiveVoiceProvider(appContext)
             val cartesiaActive = (voicePref == "cartesia" || voicePref == "auto") && AgentPrefs.hasCartesiaConfigured(appContext)
             val hasAnyBrain = AgentPrefs.hasLiveHybridBrainConfigured(appContext) ||
@@ -778,8 +831,8 @@ class VoiceAssistantEngine(
                 preferredGeminiLive = false
                 val voiceLabel = AgentPrefs.getCartesiaVoiceName(appContext).ifBlank { "Sonic 3.6" }
                 if (!hasAnyBrain) {
-                    McpState.setLiveModeLabel("Sonic 3.6 · Add Gemini Key for AI Brain")
-                    McpState.setCaption("Cartesia voice active — add a Gemini key in Settings for full intelligence")
+                    McpState.setLiveModeLabel("Sonic 3.6 · Connect Google for AI Brain")
+                    McpState.setCaption("Cartesia voice active — connect your Google account in Settings → AI for full intelligence")
                 } else {
                     McpState.setLiveModeLabel("Gemini Brain · $voiceLabel")
                     McpState.setCaption("Listening…")
@@ -790,12 +843,22 @@ class VoiceAssistantEngine(
             }
 
             // 2) Direct 1-hop full-duplex Gemini Live Native Audio WebSocket (when Cartesia is not active)
-            val useGeminiLive = geminiKey.isNotBlank() && voicePref != "offline" && voicePref != "local_tts"
+            val useGeminiLive = geminiConnected && voicePref != "offline" && voicePref != "local_tts"
             if (useGeminiLive) {
                 val legacyRec = recognizer
                 recognizer = null
                 silentSession.stop()
-                startGeminiLiveWithRecovery(geminiKey, legacyRec)
+                Thread({
+                    val geminiKey = runCatching { AgentPrefs.getGeminiAccessToken(appContext) }.getOrDefault("")
+                    runOnMain {
+                        if (geminiKey.isBlank()) {
+                            McpState.setCaption("Reconnect your Google account in Settings → AI to use Gemini Live.")
+                            startListening()
+                        } else {
+                            startGeminiLiveWithRecovery(geminiKey, legacyRec)
+                        }
+                    }
+                }, "InfinitySkyLiveStartToken").apply { isDaemon = true; start() }
                 return@runOnMain
             }
 
@@ -1015,8 +1078,10 @@ class VoiceAssistantEngine(
             if (voicePipeline.isSpeaking()) {
                 voicePipeline.stopAll()
             }
-            val geminiKeyForStt = AgentPrefs.getEffectiveGeminiApiKey(appContext)
-            if (geminiKeyForStt.isNotEmpty() && ai.infinitysky.agent.brain.FastRoute.online(appContext)) {
+            // Use the zero-beep silent capture path whenever a Google account is connected; the
+            // OAuth token itself is refreshed off-main inside the utterance worker.
+            val geminiReadyForStt = AgentPrefs.isGoogleAccountConnected(appContext)
+            if (geminiReadyForStt && ai.infinitysky.agent.brain.FastRoute.online(appContext)) {
                 // Zero-Beep Silent AudioRecord path (eliminates Android Accessibility SpeechRecognizer chimes 100%!)
                 runCatching {
                     recognizer?.cancel()
@@ -1050,7 +1115,7 @@ class VoiceAssistantEngine(
                     onUtteranceWavCaptured = { wavBytes ->
                         val revision = InfinitySkyCommandRouter.voiceRevision.get()
                         Thread {
-                            val activeKey = AgentPrefs.getEffectiveGeminiApiKey(appContext)
+                            val activeKey = AgentPrefs.getGeminiAccessToken(appContext)
                             val text = SilentContinuousAudioSession.transcribeWavWithGemini(
                                 apiKey = activeKey,
                                 wavBytes = wavBytes,

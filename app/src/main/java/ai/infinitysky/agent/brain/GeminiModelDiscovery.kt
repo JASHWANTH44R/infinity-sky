@@ -1,5 +1,7 @@
 package ai.infinitysky.agent.brain
 
+import ai.infinitysky.agent.core.GeminiAuth
+import ai.infinitysky.agent.core.GoogleAuthManager
 import ai.infinitysky.agent.service.McpState
 import kotlinx.serialization.json.*
 import java.net.HttpURLConnection
@@ -84,9 +86,10 @@ internal object GeminiModelDiscovery {
         runCatching { android.util.Log.i("GeminiModel",message) }
     }
     fun httpError(status:Int,model:String):String {
+        if (status == 401) GoogleAuthManager.invalidateCachedToken()
         val hint = when(status) {
-            401 -> "check the API key"
-            403 -> "access denied"
+            401 -> "Google session expired — reconnect your Google account"
+            403 -> "Gemini access denied — check OAuth consent and Generative Language API"
             404 -> "model or endpoint unavailable"
             429 -> "quota or rate limit reached"
             else -> "request failed"
@@ -103,7 +106,7 @@ internal object GeminiModelDiscovery {
                 conn.instanceFollowRedirects=false
                 conn.connectTimeout=3000
                 conn.readTimeout=4500
-                conn.setRequestProperty("x-goog-api-key",key.trim())
+                GeminiAuth.apply(conn, key)
                 val code=conn.responseCode
                 if(code !in 200..299) throw java.io.IOException(httpError(code,"models"))
                 val page=conn.inputStream.bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject }

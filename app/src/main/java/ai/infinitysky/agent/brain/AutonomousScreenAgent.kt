@@ -5,6 +5,7 @@ import ai.infinitysky.agent.accessibility.InfinitySkyAccessibilityService
 import ai.infinitysky.agent.agent.PhoneAgentBackend
 import ai.infinitysky.agent.core.AgentMode
 import ai.infinitysky.agent.core.AgentPrefs
+import ai.infinitysky.agent.core.GeminiAuth
 import ai.infinitysky.agent.mcp.AntiGemSuperBridge
 import ai.infinitysky.agent.security.SafetyFloorAndTaintGuard
 import ai.infinitysky.agent.service.McpState
@@ -202,7 +203,7 @@ Rules:
         )?.let { raw -> parseJsonObj(raw)?.let { return it } }
 
         // 2. Fallback to built-in Gemini-Helium / Gemini 3.8 Flash planner
-        val apiKey = AgentPrefs.getEffectiveGeminiApiKey(context)
+        val apiKey = AgentPrefs.getGeminiAccessToken(context)
         if (apiKey.isEmpty()) return null
         val payload = buildJsonObject {
             put("contents", buildJsonArray {
@@ -227,7 +228,7 @@ Rules:
                     doOutput = true
                     connectTimeout = 3_500
                     readTimeout = 9_000
-                    setRequestProperty("x-goog-api-key", apiKey)
+                    GeminiAuth.apply(this, apiKey)
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 }
                 try {

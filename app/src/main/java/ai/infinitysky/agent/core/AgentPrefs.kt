@@ -24,7 +24,7 @@ enum class AgentMode(val wireValue: String) {
 }
 
 enum class BrainProviderType(val wireValue: String, val displayLabel: String) {
-    GEMINI_FREE("gemini_free", "Gemini Free API (AI Studio)"),
+    GEMINI_FREE("gemini_free", "Gemini (Google Account)"),
     OPENROUTER_FREE("openrouter_free", "OpenRouter Free (28+ Models)"),
     GROQ_FREE("groq_free", "Groq Ultra-Fast Free"),
     LOCAL_OPENAI("local_openai", "Local On-Device / AntiGem / Ollama");
@@ -37,7 +37,7 @@ enum class BrainProviderType(val wireValue: String, val displayLabel: String) {
 
 /**
  * App-private preferences for Infinity Sky:
- * - Supports 100% Free ($0) Hybrid Brain providers (Google AI Studio Free Tier, OpenRouter Free,
+ * - Supports 100% Free ($0) Hybrid Brain providers (Gemini via Google Sign-In, OpenRouter Free,
  *   Groq Free, or Local On-Device / AntiGem / Ollama HTTP endpoint on 127.0.0.1).
  * - Stores Play-Store-required standalone Prominent Accessibility Disclosure acceptance.
  * - Stores Light / Dark theme preference and user first name for warm friend-like conversation.
@@ -62,7 +62,11 @@ object AgentPrefs {
     private const val KEY_CUSTOM_INSTRUCTIONS = "owner_custom_instructions"
     private const val KEY_BRAIN_PROVIDER = "hybrid_brain_provider"
     private const val KEY_BRAIN_API_KEY = "hybrid_brain_api_key"
-    private const val KEY_DEDICATED_GEMINI_API_KEY = "dedicated_gemini_api_key"
+    private const val KEY_LEGACY_DEDICATED_GEMINI_API_KEY = "dedicated_gemini_api_key"
+    private const val KEY_GOOGLE_ACCOUNT_CONNECTED = "google_account_connected"
+    private const val KEY_GOOGLE_ACCOUNT_EMAIL = "google_account_email"
+    private const val KEY_GOOGLE_ACCOUNT_NAME = "google_account_name"
+    private const val KEY_GOOGLE_ACCOUNT_PHOTO = "google_account_photo"
     private const val KEY_REDDIT_OAUTH_TOKEN = "reddit_oauth_token"
     private const val KEY_RAPIDAPI_KEY = "rapidapi_key"
     private const val KEY_RAPIDAPI_HOST = "rapidapi_host"
@@ -322,6 +326,10 @@ object AgentPrefs {
         prefs(context).edit().putString(KEY_BRAIN_PROVIDER, provider.wireValue).apply()
     }
 
+    /**
+     * Optional API key for non-Google hybrid providers (OpenRouter / Groq).
+     * Gemini authentication uses [GoogleAuthManager] and never reads a pasted API key.
+     */
     fun getBrainApiKey(context: Context): String =
         secrets.read(context, KEY_BRAIN_API_KEY).trim()
 
@@ -329,11 +337,54 @@ object AgentPrefs {
         secrets.write(context, KEY_BRAIN_API_KEY, apiKey.trim())
     }
 
-    fun getDedicatedGeminiApiKey(context: Context): String =
-        secrets.read(context, KEY_DEDICATED_GEMINI_API_KEY).trim()
+    // ---------------------------------------------------------------------
+    // Google Sign-In account state (tokens stay only in memory in GoogleAuthManager)
+    // ---------------------------------------------------------------------
 
-    fun setDedicatedGeminiApiKey(context: Context, apiKey: String) {
-        secrets.write(context, KEY_DEDICATED_GEMINI_API_KEY, apiKey.trim())
+    fun saveGoogleAccount(context: Context, email: String, displayName: String, photoUrl: String) {
+        prefs(context).edit()
+            .putBoolean(KEY_GOOGLE_ACCOUNT_CONNECTED, true)
+            .putString(KEY_GOOGLE_ACCOUNT_EMAIL, email.trim().take(200))
+            .putString(KEY_GOOGLE_ACCOUNT_NAME, displayName.trim().take(80))
+            .putString(KEY_GOOGLE_ACCOUNT_PHOTO, photoUrl.trim().take(512))
+            .apply()
+    }
+
+    fun clearGoogleAccount(context: Context) {
+        prefs(context).edit()
+            .putBoolean(KEY_GOOGLE_ACCOUNT_CONNECTED, false)
+            .remove(KEY_GOOGLE_ACCOUNT_EMAIL)
+            .remove(KEY_GOOGLE_ACCOUNT_NAME)
+            .remove(KEY_GOOGLE_ACCOUNT_PHOTO)
+            .apply()
+    }
+
+    fun isGoogleAccountConnected(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_GOOGLE_ACCOUNT_CONNECTED, false) &&
+            getGoogleAccountEmail(context).isNotBlank()
+
+    fun getGoogleAccountEmail(context: Context): String =
+        prefs(context).getString(KEY_GOOGLE_ACCOUNT_EMAIL, "")?.trim().orEmpty()
+
+    fun getGoogleAccountName(context: Context): String =
+        prefs(context).getString(KEY_GOOGLE_ACCOUNT_NAME, "")?.trim().orEmpty()
+
+    fun getGoogleAccountPhotoUrl(context: Context): String =
+        prefs(context).getString(KEY_GOOGLE_ACCOUNT_PHOTO, "")?.trim().orEmpty()
+
+    /**
+     * Removes credentials left behind by older builds that stored pasted Gemini API keys.
+     * Non-Google provider keys (OpenRouter / Groq) are preserved.
+     */
+    fun clearLegacyGeminiCredentials(context: Context) {
+        secrets.write(context, KEY_LEGACY_DEDICATED_GEMINI_API_KEY, "")
+        val brainProvider = getBrainProvider(context)
+        val brainKey = secrets.read(context, KEY_BRAIN_API_KEY).trim()
+        if (brainProvider == BrainProviderType.GEMINI_FREE ||
+            brainKey.startsWith("AIza") || brainKey.startsWith("AQ.")
+        ) {
+            secrets.write(context, KEY_BRAIN_API_KEY, "")
+        }
     }
 
     // Optional BYOK slots for Reddit official OAuth Data API & custom RapidAPI plug-in endpoint
@@ -366,20 +417,13 @@ object AgentPrefs {
     }
 
     /**
-     * Resolves the active Google AI Studio / Gemini key even when Cartesia is selected as the
-     * primary TTS voice, enabling dual Gemini Brain + Zero-Beep Mic + Cartesia Sonic 3.6 Voice.
+     * Resolves a short-lived Google OAuth access token for Gemini.
+     * Tokens are kept in memory by [GoogleAuthManager]; this returns an empty string when
+     * no Google account is connected or the silent refresh needs interactive consent.
      */
-    fun getEffectiveGeminiApiKey(context: Context): String {
-        val dedicated = getDedicatedGeminiApiKey(context)
-        if (dedicated.isNotEmpty()) return dedicated
-        val brainKey = getBrainApiKey(context)
-        if ((brainKey.startsWith("AIza") && brainKey.length >= 30) ||
-            (brainKey.startsWith("AQ.") && brainKey.length >= 24) ||
-            (getBrainProvider(context) == BrainProviderType.GEMINI_FREE && brainKey.isNotEmpty())
-        ) {
-            return brainKey
-        }
-        return ""
+    fun getGeminiAccessToken(context: Context): String {
+        if (!isGoogleAccountConnected(context)) return ""
+        return GoogleAuthManager.getAccessToken(context)
     }
 
     fun getSpeakStartupGreeting(context: Context): Boolean =
@@ -620,7 +664,7 @@ object AgentPrefs {
     }
 
     /**
-     * Frontend-safe voice label: keeps UI focused strictly on Google AI Studio / Gemini API.
+     * Frontend-safe voice label: keeps UI focused strictly on Google Sign-In / Gemini.
      * Backend Cartesia support remains accessible via [activeVoiceSummary] & backend TTS routing.
      */
     fun frontendVoiceSummary(context: Context): String {
@@ -629,7 +673,7 @@ object AgentPrefs {
             pref == "offline" -> "Phone Offline Voice"
             (pref == "local_tts" || pref == "auto") && hasLocalNeuralTtsConfigured(context) ->
                 "Local Neural · ${getLocalTtsVoice(context)}"
-            getEffectiveGeminiApiKey(context).isNotEmpty() && isCloudNeuralTtsEnabled(context) ->
+            isGoogleAccountConnected(context) && isCloudNeuralTtsEnabled(context) ->
                 "Gemini · ${getGeminiVoiceName(context)}"
             hasCartesiaConfigured(context) ->
                 "Cloud Voice Ready"
@@ -647,17 +691,19 @@ object AgentPrefs {
                 "Cartesia · ${getCartesiaVoiceName(context).ifBlank { "Custom" }}"
             (pref == "gemini" || pref == "auto") && isCloudNeuralTtsEnabled(context) &&
                 getBrainProvider(context) == BrainProviderType.GEMINI_FREE &&
-                getBrainApiKey(context).isNotEmpty() ->
+                isGoogleAccountConnected(context) ->
                 "Gemini · ${getGeminiVoiceName(context)}"
             else -> "Free Natural HD Voice"
         }
     }
 
     fun hasLiveHybridBrainConfigured(context: Context): Boolean {
-        val provider = getBrainProvider(context)
-        return provider == BrainProviderType.LOCAL_OPENAI ||
-            getBrainApiKey(context).isNotEmpty() ||
-            getEffectiveGeminiApiKey(context).isNotEmpty()
+        return when (getBrainProvider(context)) {
+            BrainProviderType.LOCAL_OPENAI -> true
+            BrainProviderType.GEMINI_FREE -> isGoogleAccountConnected(context)
+            BrainProviderType.OPENROUTER_FREE, BrainProviderType.GROQ_FREE ->
+                getBrainApiKey(context).isNotBlank()
+        }
     }
 
     fun endpointUrl(context: Context): String =
@@ -690,15 +736,15 @@ object AgentPrefs {
     }
 
     fun connectPrompt(context: Context, config: String = jsonConfig(context)): String {
-        return """Connect to my Android phone using the Infinity Sky local MCP server below and act as the parallel Heavy-Task partner alongside Infinity Sky's Gemini API Key fast lane:
+        return """Connect to my Android phone using the Infinity Sky local MCP server below and act as the parallel Heavy-Task partner alongside Infinity Sky's Gemini (Google account) fast lane:
 
 $config
 
 Once connected, call `get_status` to confirm the link, then keep a loop calling `wait_for_user_message(timeout_ms=15000)`.
 
-PARALLEL DUAL-BRAIN PROTOCOL (WORK ALONGSIDE GEMINI API KEY, NEVER COLLIDE):
+PARALLEL DUAL-BRAIN PROTOCOL (WORK ALONGSIDE GEMINI VIA GOOGLE ACCOUNT, NEVER COLLIDE):
 1. `[REALTIME_QUERY]` messages: Infinity Sky is racing you against Gemini Google Search for the fastest factual answer. Return 2-3 crisp verified sentences immediately via `send_reply(text=..., speak=false)`.
-2. `[PARALLEL_TASK]` messages: Infinity Sky's Gemini API Key already gave the user an instant spoken summary and owns live voice/screen controls. Focus purely on the heavy deliverable (coding, files, deep research, multi-step analysis, email draft, or image generation). Do NOT tap/scroll/open phone apps unless the task explicitly asks for phone UI control.
+2. `[PARALLEL_TASK]` messages: Infinity Sky's Gemini (Google account) lane already gave the user an instant spoken summary and owns live voice/screen controls. Focus purely on the heavy deliverable (coding, files, deep research, multi-step analysis, email draft, or image generation). Do NOT tap/scroll/open phone apps unless the task explicitly asks for phone UI control.
 3. Images: ALWAYS display generated images directly on the phone using `show_image(image_url|image_path|image_base64, title, caption, text="Your image is here.", speak=false)`.
 4. Delivery: When finished, call `send_reply(text=..., speak=false)` with a concise, accurate summary so Infinity Sky's active live voice announces it once automatically (zero double speech).
 5. Available phone tools when requested: `capture_photo`, `set_wallpaper`, `send_email`, `get_ui_tree`, `tap_text`, `tap_normalized`, `open_app`, `open_url`, `type_text`, `scroll`, `whatsapp_message`, `get_notifications`, `run_macro`, `set_flashlight`, `set_timer`, and `set_alarm`. Reply calmly, concisely, and accurately."""

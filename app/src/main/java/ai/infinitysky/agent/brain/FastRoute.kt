@@ -27,9 +27,12 @@ internal object FastRoute {
 
     fun preferNetwork(context: Context, mode: OneTaskModelOverride): Boolean {
         val provider = AgentPrefs.getBrainProvider(context)
-        val key = if (provider == BrainProviderType.GEMINI_FREE) AgentPrefs.getEffectiveGeminiApiKey(context)
-            else AgentPrefs.getBrainApiKey(context)
-        return preferNetwork(mode,provider,key.isNotBlank(),key.isNotBlank() && online(context))
+        val hasCredentials = if (provider == BrainProviderType.GEMINI_FREE) {
+            AgentPrefs.isGoogleAccountConnected(context)
+        } else {
+            AgentPrefs.getBrainApiKey(context).isNotBlank()
+        }
+        return preferNetwork(mode, provider, hasCredentials, hasCredentials && online(context))
     }
 
     private val current = Regex("""(?i)\b(?:weather|temperature|forecast|price|prices|exchange rate|score|scores|stock price|right now|latest|today|current|live|aaj|abhi|mausam|bhav)\b|मौसम|आज|अभी|तापमान|भाव|कीमत|स्कोर|ताज़ा|ताजा|लेटेस्ट""")

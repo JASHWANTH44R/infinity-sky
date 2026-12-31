@@ -67,7 +67,7 @@ class InfinitySkyLiveToolsDispatcher(
     private val memoryDb: InfinitySkyBrainMemoryDb,
     private val backend: PhoneAgentBackend? = null,
     private val vault: ExplicitVaultStore? = null,
-    private val apiKeyProvider: () -> String = { AgentPrefs.getEffectiveGeminiApiKey(context) },
+    private val apiKeyProvider: () -> String = { AgentPrefs.getGeminiAccessToken(context) },
     private val onRequestVisualScan: ((reason: String) -> Boolean)? = null,
     private val onPushScreenshotBytes: ((ByteArray) -> Unit)? = null,
     private val onAppLaunched: ((label: String) -> Unit)? = null,
@@ -113,9 +113,9 @@ class InfinitySkyLiveToolsDispatcher(
         add(
             fnDecl(
                 name = "run_parallel_dual_brain",
-                description = "Run BOTH the fast Gemini API Key lane (live Google Search answer right now) AND the heavy AntiGem MCP lane (deep research, coding, files, images, multi-step workflow) simultaneously in parallel! Use whenever the user asks a request that needs both an instant answer and deeper AntiGem work.",
+                description = "Run BOTH the fast Gemini (Google account) lane (live Google Search answer right now) AND the heavy AntiGem MCP lane (deep research, coding, files, images, multi-step workflow) simultaneously in parallel! Use whenever the user asks a request that needs both an instant answer and deeper AntiGem work.",
                 props = mapOf(
-                    "fast_query" to prop("STRING", "Quick factual/live web question answered immediately via Gemini API Key"),
+                    "fast_query" to prop("STRING", "Quick factual/live web question answered immediately via Gemini (Google account)"),
                     "antigem_task" to prop("STRING", "Heavy/deep/creative task dispatched asynchronously to AntiGem MCP in parallel")
                 ),
                 required = listOf("fast_query", "antigem_task")
@@ -1151,7 +1151,13 @@ class InfinitySkyLiveToolsDispatcher(
                         args.str("tone"), args.str("depth"), ai.infinitysky.agent.brain.RichExplanationHub.lastTopicTitle)
                     if (req == null) errorObj("Ask for the name of a public topic.", retryable = false)
                     else {
-                        val answer = ai.infinitysky.agent.brain.VisualKnowledge.answer(req, AgentPrefs.getEffectiveGeminiApiKey(context), true)
+                        val answer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            ai.infinitysky.agent.brain.VisualKnowledge.answer(
+                                req,
+                                AgentPrefs.getGeminiAccessToken(context),
+                                true
+                            )
+                        }
                         if (answer == null) errorObj(if (req.current) "Current facts could not be verified. Say so." else
                             "No public source returned. Answer from general knowledge only if reliable; do not claim live verification.", retryable = false)
                         else buildJsonObject {

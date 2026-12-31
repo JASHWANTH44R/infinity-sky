@@ -1278,7 +1278,7 @@ object SmartLocalBrain {
         }
 
         // 24. Honest fallback only when NO cloud Gemini brain and NO AntiGem agent are available
-        if (!McpState.agentConnected.value && ai.infinitysky.agent.core.AgentPrefs.getEffectiveGeminiApiKey(context).isEmpty()) {
+        if (!McpState.agentConnected.value && !ai.infinitysky.agent.core.AgentPrefs.isGoogleAccountConnected(context)) {
             val offlineReply = ai.infinitysky.agent.brain.QwenLocalHub.friendlySetupHint(context, hindi = hi)
             return ReflexResult(true, offlineReply, "offline_notice", isOfflineNotice = true, fastSpeech = false)
         }

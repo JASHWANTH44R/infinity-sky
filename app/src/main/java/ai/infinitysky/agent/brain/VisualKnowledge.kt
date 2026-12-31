@@ -1,5 +1,7 @@
 package ai.infinitysky.agent.brain
 
+import ai.infinitysky.agent.core.GeminiAuth
+import ai.infinitysky.agent.core.GoogleAuthManager
 import ai.infinitysky.agent.service.McpState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -53,12 +55,13 @@ object VisualKnowledge {
                     if (curHost != startHost) return null
                     c.requestMethod = "POST"
                     c.doOutput = true
-                    c.setRequestProperty("x-goog-api-key", key)
+                    GeminiAuth.apply(c, key)
                     c.setRequestProperty("Api-Revision", "2026-05-20")
                     c.setRequestProperty("Content-Type", "application/json")
                     c.outputStream.use { it.write(body.toByteArray()) }
                 }
                 val code = c.responseCode
+                if (body != null && code == 401) GoogleAuthManager.invalidateCachedToken()
                 if (body == null && code in listOf(301, 302, 303, 307, 308)) {
                     val loc = c.getHeaderField("Location") ?: return null
                     val next = runCatching { URI(current).resolve(loc).toASCIIString() }.getOrNull() ?: return null

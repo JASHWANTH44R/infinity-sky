@@ -678,14 +678,27 @@ class McpBackendVerificationTest {
         ai.infinitysky.agent.voice.SmartVoiceKeyHub.applyAndActivateSelection(prefsCtx, "sk_car_dummy_test_key_123", cartesiaOpt)
         assertTrue(ai.infinitysky.agent.core.AgentPrefs.activeVoiceSummary(prefsCtx).startsWith("Cartesia · Barbershop"))
 
+        // Pasted Gemini API keys are rejected: Gemini now authenticates via Google Sign-In.
+        val rejectedGemini = ai.infinitysky.agent.voice.SmartVoiceKeyHub.verifyAndLoadSpeakers(
+            prefsCtx, "AIzaSyDummyKeyForUnitTestOnly123456789"
+        )
+        assertFalse(rejectedGemini.ok)
+        assertTrue(rejectedGemini.message.contains("Google", ignoreCase = true))
+
+        // With a connected Google account, selecting a Gemini speaker activates Gemini + voice with no stored key.
+        ai.infinitysky.agent.core.AgentPrefs.saveGoogleAccount(prefsCtx, "tester@example.com", "Tester", "")
         val geminiOpt = geminiSpeakers.first { it.id == "Kore" }
-        ai.infinitysky.agent.voice.SmartVoiceKeyHub.applyAndActivateSelection(prefsCtx, "AIzaSyDummyKeyForUnitTestOnly123456789", geminiOpt)
+        ai.infinitysky.agent.voice.SmartVoiceKeyHub.activateGeminiSpeaker(prefsCtx, geminiOpt)
         assertEquals("Gemini · Kore", ai.infinitysky.agent.core.AgentPrefs.activeVoiceSummary(prefsCtx))
         assertFalse(ai.infinitysky.agent.core.AgentPrefs.isCartesiaEnabled(prefsCtx))
+        assertEquals("", ai.infinitysky.agent.core.AgentPrefs.getBrainApiKey(prefsCtx))
 
         // Clean up test prefs
         ai.infinitysky.agent.voice.SmartVoiceKeyHub.clearVoiceKeys(prefsCtx)
+        ai.infinitysky.agent.core.AgentPrefs.clearGoogleAccount(prefsCtx)
+        ai.infinitysky.agent.core.GoogleAuthManager.resetForTest()
         ai.infinitysky.agent.core.AgentPrefs.setBrainApiKey(prefsCtx, "")
+        ai.infinitysky.agent.core.AgentPrefs.setBrainProvider(prefsCtx, ai.infinitysky.agent.core.BrainProviderType.GEMINI_FREE)
         ai.infinitysky.agent.core.AgentPrefs.setActiveVoiceProvider(prefsCtx, "auto")
     }
 

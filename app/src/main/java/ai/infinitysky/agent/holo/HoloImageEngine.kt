@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import android.provider.MediaStore
 import android.util.Base64
+import ai.infinitysky.agent.core.GeminiAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -106,7 +107,7 @@ class HoloImageEngine(
     }
 
     suspend fun generateAi3dHologramFromLastPhoto(): String? = withContext(Dispatchers.IO) {
-        val cleanKey = apiKeyProvider().trim()
+        val cleanKey = GeminiAuth.cleanToken(apiKeyProvider())
         if (cleanKey.isEmpty()) return@withContext null
         // A stale HUD must never upload a previously cleared or replaced selection.
         if (!ai.infinitysky.agent.BuildConfig.ENABLE_SCREEN_CONTROL &&
@@ -147,7 +148,7 @@ class HoloImageEngine(
                     doOutput = true
                     connectTimeout = 10_000
                     readTimeout = 45_000
-                    setRequestProperty("x-goog-api-key", cleanKey)
+                    GeminiAuth.apply(this, cleanKey)
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 }
                 conn.outputStream.use { it.write(payload.toByteArray(StandardCharsets.UTF_8)) }

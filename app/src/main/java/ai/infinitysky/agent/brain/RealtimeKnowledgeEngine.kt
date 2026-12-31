@@ -2,6 +2,7 @@ package ai.infinitysky.agent.brain
 
 import android.content.Context
 import ai.infinitysky.agent.core.AgentPrefs
+import ai.infinitysky.agent.core.GeminiAuth
 import ai.infinitysky.agent.service.McpState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -91,7 +92,7 @@ object RealtimeKnowledgeEngine {
     }
 
     /**
-     * Pure planner choosing how to divide work between the fast Gemini API Key lane
+     * Pure planner choosing how to divide work between the fast Gemini OAuth lane
      * and the heavy AntiGem MCP worker lane.
      */
     fun routeParallelLanes(
@@ -110,7 +111,7 @@ object RealtimeKnowledgeEngine {
     }
 
     /**
-     * Fires Gemini API Key (Google Search Grounding) AND AntiGem MCP simultaneously in parallel
+     * Fires Gemini OAuth (Google Search Grounding) AND AntiGem MCP simultaneously in parallel
      * when both are available, returning the fastest verified answer immediately and cancelling
      * the slower lane to avoid duplicate work or delayed speech.
      */
@@ -123,7 +124,7 @@ object RealtimeKnowledgeEngine {
         if (cleanQuery.isEmpty()) {
             return@withContext RealtimeSearchResult(false, "none", "Empty query.")
         }
-        val apiKey = apiKeyOverride.trim().ifBlank { AgentPrefs.getEffectiveGeminiApiKey(context) }
+        val apiKey = apiKeyOverride.trim().ifBlank { AgentPrefs.getGeminiAccessToken(context) }
         val agState = ai.infinitysky.agent.mcp.AntiGemSuperBridge.currentLinkState(context)
         val antiGemLive = agState == ai.infinitysky.agent.mcp.AntiGemLinkState.LIVE_MCP ||
             agState == ai.infinitysky.agent.mcp.AntiGemLinkState.DIRECT_HTTP
@@ -177,7 +178,7 @@ object RealtimeKnowledgeEngine {
         if (!ddg.isNullOrBlank()) {
             return@withContext RealtimeSearchResult(true, "duckduckgo", ddg)
         }
-        RealtimeSearchResult(false, "offline", "Could not reach live web search right now — check internet or API key.")
+        RealtimeSearchResult(false, "offline", "Could not reach live web search right now — check your internet connection.")
     }
 
     internal fun buildGoogleSearchGroundedRequest(query: String, timeZoneId: String, todayIso: String): String {
@@ -239,7 +240,7 @@ object RealtimeKnowledgeEngine {
         }
 
         // 2. Live Google Search Grounding via Gemini REST (standalone ~0.8-1.4s)
-        val apiKey = apiKeyOverride.trim().ifBlank { AgentPrefs.getEffectiveGeminiApiKey(context) }
+        val apiKey = apiKeyOverride.trim().ifBlank { AgentPrefs.getGeminiAccessToken(context) }
         if (apiKey.isNotEmpty()) {
             val payload = buildGoogleSearchGroundedRequest(
                 query = cleanQuery,
@@ -288,7 +289,7 @@ object RealtimeKnowledgeEngine {
             return@withContext RealtimeSearchResult(true, "duckduckgo", ddg)
         }
 
-        RealtimeSearchResult(false, "offline", "Could not reach live web search right now — check internet or API key.")
+        RealtimeSearchResult(false, "offline", "Could not reach live web search right now — check your internet connection.")
     }
 
     internal fun groundedFallback(question: String,key: String): RealtimeSearchResult? {
@@ -307,7 +308,7 @@ object RealtimeKnowledgeEngine {
                 doOutput = true
                 connectTimeout = 2200
                 readTimeout = 6500
-                setRequestProperty("x-goog-api-key", apiKey)
+                GeminiAuth.apply(this, apiKey)
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Connection", "keep-alive")
             }

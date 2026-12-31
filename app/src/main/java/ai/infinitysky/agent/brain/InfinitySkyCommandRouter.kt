@@ -267,10 +267,13 @@ object InfinitySkyCommandRouter {
                 "Sure, give me a moment."
             emitReply(trimmed, ack, source, true, callbacks)
             val speechBefore = McpState.chatTimeline.value.lastOrNull()
-            VisualKnowledge.startBackground(visual, AgentPrefs.getEffectiveGeminiApiKey(context)) { answer ->
+            val visualToken = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                AgentPrefs.getGeminiAccessToken(context)
+            }
+            VisualKnowledge.startBackground(visual, visualToken) { answer ->
                 val canSpeak = revision == voiceRevision.get() && callbacks.speakReply && McpState.chatTimeline.value.lastOrNull() == speechBefore &&
                     !McpState.callMuted.value
-                val response = answer?.speech ?: "I couldn’t verify the topic. Please check your connection or Google AI Studio key."
+                val response = answer?.speech ?: "I couldn’t verify the topic. Check your connection or reconnect your Google account in Settings."
                 if (canSpeak) callbacks.onEnqueueSpeak(response, false)
                 if (revision == voiceRevision.get() && McpState.chatTimeline.value.lastOrNull() == speechBefore) {
                     lastAssistantReply = response
@@ -443,7 +446,7 @@ object InfinitySkyCommandRouter {
 
         if ((heavyTask == "email" || heavyTask == "deep_task") && infinitySkyLive) {
             InfinitySkySessionManager.recordRoutingLatency((System.nanoTime() - routingStartNs) / 1_000_000L)
-            val hasApiKey = AgentPrefs.getEffectiveGeminiApiKey(context).isNotEmpty()
+            val hasApiKey = AgentPrefs.isGoogleAccountConnected(context)
             val lane = RealtimeKnowledgeEngine.routeParallelLanes(
                 query = trimmed,
                 hasApiKey = hasApiKey,
@@ -467,7 +470,10 @@ object InfinitySkyCommandRouter {
                 Regex("""(?i)research|रिसर्च|latest|trending""").containsMatchIn(trimmed) &&
                 !Regex("""(?i)password|private|my messages|api key|secret|@""").containsMatchIn(trimmed)) {
                 preview = previews.launch {
-                    val result = RealtimeKnowledgeEngine.groundedFallback(trimmed,AgentPrefs.getEffectiveGeminiApiKey(context))
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val token = AgentPrefs.getGeminiAccessToken(context)
+                        if (token.isBlank()) null else RealtimeKnowledgeEngine.groundedFallback(trimmed, token)
+                    }
                     if (result?.ok == true && result.answer.isNotBlank() && revision == voiceRevision.get() &&
                         seqBefore == McpState.currentReplySeq() && !ai.infinitysky.agent.core.InfinitySkyPolicy.sleeping) {
                         McpState.recordLocalExchange("", result.answer, source)
@@ -498,10 +504,10 @@ object InfinitySkyCommandRouter {
         if (!offline && !infinitySkyLive && heavyTask=="deep_task" && oneTaskOverride==OneTaskModelOverride.AUTO &&
             Regex("""(?i)research|रिसर्च""").containsMatchIn(trimmed) &&
             !Regex("""(?i)password|private|my messages|api key|secret|@|my emails|मेरे|मेरी|otp|clipboard|screen|contact|https?://""").containsMatchIn(trimmed)) {
-            val key = AgentPrefs.getEffectiveGeminiApiKey(context)
-            if (key.isNotBlank()) {
+            if (AgentPrefs.isGoogleAccountConnected(context)) {
                 val answer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    RealtimeKnowledgeEngine.groundedFallback(trimmed,key)
+                    val token = AgentPrefs.getGeminiAccessToken(context)
+                    if (token.isBlank()) null else RealtimeKnowledgeEngine.groundedFallback(trimmed, token)
                 }
                 if (revision!=voiceRevision.get() || !ExecutionControlGate.ownsTurn(lease)) return
                 if (answer?.ok==true) {

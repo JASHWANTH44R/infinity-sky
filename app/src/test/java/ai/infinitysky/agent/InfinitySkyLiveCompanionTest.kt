@@ -367,23 +367,27 @@ class InfinitySkyLiveCompanionTest {
         assertFalse(ai.infinitysky.agent.core.AgentPrefs.getSpeakStartupGreeting(context))
         assertFalse(ai.infinitysky.agent.core.AgentPrefs.getSpeakIdleCheckIn(context))
 
-        // 2. Dual-key coexistence: Gemini Brain + Cartesia Sonic 3.6 Voice stay active together
+        // 2. Google account (Gemini) + Cartesia Sonic 3.6 Voice coexist without storing API keys
         ai.infinitysky.agent.core.AgentPrefs.setCartesiaApiKey(context, "sk_car_test_1234567890")
         ai.infinitysky.agent.core.AgentPrefs.setCartesiaVoiceId(context, "00000000-0000-0000-0000-000000000001")
         ai.infinitysky.agent.core.AgentPrefs.setCartesiaVoiceName(context, "Sonic Test")
         ai.infinitysky.agent.core.AgentPrefs.setCartesiaEnabled(context, true)
         ai.infinitysky.agent.core.AgentPrefs.setActiveVoiceProvider(context, "cartesia")
 
-        ai.infinitysky.agent.core.AgentPrefs.setDedicatedGeminiApiKey(context, "AIzaSyFakeTestKeyForUnitTestsOnly12345")
+        ai.infinitysky.agent.core.AgentPrefs.setBrainProvider(context, ai.infinitysky.agent.core.BrainProviderType.GEMINI_FREE)
+        ai.infinitysky.agent.core.AgentPrefs.saveGoogleAccount(context, "tester@example.com", "Tester", "")
+        ai.infinitysky.agent.core.GoogleAuthManager.primeTokenForTest("ya29.fake-oauth-access-token")
         assertEquals(
-            "AIzaSyFakeTestKeyForUnitTestsOnly12345",
-            ai.infinitysky.agent.core.AgentPrefs.getEffectiveGeminiApiKey(context)
+            "ya29.fake-oauth-access-token",
+            ai.infinitysky.agent.core.AgentPrefs.getGeminiAccessToken(context)
         )
         assertTrue(ai.infinitysky.agent.core.AgentPrefs.hasCartesiaConfigured(context))
         assertTrue(ai.infinitysky.agent.core.AgentPrefs.hasLiveHybridBrainConfigured(context))
 
         // Cleanup
-        ai.infinitysky.agent.core.AgentPrefs.setDedicatedGeminiApiKey(context, "")
+        ai.infinitysky.agent.core.GoogleAuthManager.resetForTest()
+        ai.infinitysky.agent.core.AgentPrefs.clearGoogleAccount(context)
+        ai.infinitysky.agent.core.AgentPrefs.setBrainProvider(context, ai.infinitysky.agent.core.BrainProviderType.GEMINI_FREE)
         ai.infinitysky.agent.core.AgentPrefs.setCartesiaApiKey(context, "")
         ai.infinitysky.agent.core.AgentPrefs.setCartesiaVoiceId(context, "")
         ai.infinitysky.agent.core.AgentPrefs.setCartesiaVoiceName(context, "")

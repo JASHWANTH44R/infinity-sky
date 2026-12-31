@@ -24,6 +24,7 @@ class InfinitySkyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ai.infinitysky.agent.core.InfinitySkyPolicy.restore(this)
+        runCatching { ai.infinitysky.agent.core.GoogleAuthManager.bootstrap(this) }
         installCrashBreadcrumbHandler()
     }
 

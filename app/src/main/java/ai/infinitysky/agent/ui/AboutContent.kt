@@ -220,6 +220,16 @@ data class AboutVersionEntry(
 object AboutVersions {
     val entries: List<AboutVersionEntry> = listOf(
         AboutVersionEntry(
+            version = "4.7.0",
+            headline = "Google Sign-In for Gemini",
+            highlights = listOf(
+                "Gemini now authenticates with your Google account — no pasted Gemini API keys to manage or store.",
+                "Short-lived OAuth access tokens stay in memory, with one-tap connect, switch account, reconnect and disconnect.",
+                "Bearer OAuth auth across Gemini chat, Live voice, transcription, TTS, vision and grounded research.",
+                "Existing pasted Gemini keys are purged on startup while optional Cartesia, OpenRouter and Groq keys remain supported."
+            )
+        ),
+        AboutVersionEntry(
             version = "4.6.5",
             headline = "Release refresh & verification",
             highlights = listOf(
@@ -262,7 +272,7 @@ object AboutVersions {
             version = "3.6",
             headline = "Full automation build & Play-safe distribution notes",
             highlights = listOf(
-                "Guided setup for API key, AntiGem connection, permissions and Screen Control.",
+                "Guided setup for Google Sign-In, AntiGem connection, permissions and Screen Control.",
                 "Clarified update and signing behavior for file-installed builds.",
                 "Documented the Play Store bundle alongside the full sideload build."
             )
